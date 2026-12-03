@@ -164,12 +164,10 @@ public class MovimientoService {
             if (usuarioAutenticado.getRolId() == 2) {
                 sucursalEfectiva = usuarioAutenticado.getSucursalId();
             }
-            // Cajero (1): forzar su sucursal y su usuario si no es consulta general de turno
+            // Cajero (1): forzar estrictamente su sucursal y su propio usuario
             else if (usuarioAutenticado.getRolId() == 1) {
                 sucursalEfectiva = usuarioAutenticado.getSucursalId();
-                if (usuarioEfectivo == null) {
-                    usuarioEfectivo = usuarioAutenticado.getUsuarioId();
-                }
+                usuarioEfectivo = usuarioAutenticado.getUsuarioId();
             }
         }
 

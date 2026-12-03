@@ -3,11 +3,15 @@
 -- DESCRIPCION:     LISTA EL HISTORIAL DE VENTAS POR SUCURSAL CON FILTROS OPCIONALES
 --                  Y CONSOLIDA SUS DETALLES EN FORMATO JSON
 -- ============================================================================================
+DROP FUNCTION IF EXISTS sp_ventas_listar(INT, DATE, INT, INT);
+DROP FUNCTION IF EXISTS sp_ventas_listar(INT, DATE, INT, INT, INT);
+
 CREATE OR REPLACE FUNCTION sp_ventas_listar(
     p_sucursal_id INT,
     p_fecha DATE DEFAULT NULL,
     p_metodo_venta INT DEFAULT NULL,
-    p_estado INT DEFAULT NULL
+    p_estado INT DEFAULT NULL,
+    p_usuario_id INT DEFAULT NULL
 )
 RETURNS TABLE (
     venta_id INT,
@@ -92,6 +96,7 @@ BEGIN
       AND (p_fecha IS NULL OR DATE(v.fecha_creacion) = p_fecha)
       AND (p_metodo_venta IS NULL OR v.metodo_venta = p_metodo_venta)
       AND (p_estado IS NULL OR v.estado = p_estado)
+      AND (p_usuario_id IS NULL OR v.usuario_creacion = p_usuario_id)
     ORDER BY v.fecha_creacion DESC;
 END;
 $$;

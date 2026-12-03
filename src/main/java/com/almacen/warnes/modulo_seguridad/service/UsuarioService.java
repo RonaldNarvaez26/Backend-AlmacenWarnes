@@ -1,5 +1,6 @@
 package com.almacen.warnes.modulo_seguridad.service;
 
+import com.almacen.warnes.modulo_notificaciones.service.NotificacionService;
 import com.almacen.warnes.modulo_seguridad.dto.*;
 import com.almacen.warnes.modulo_seguridad.jwt.BlockedUsersRegistry;
 import com.almacen.warnes.modulo_seguridad.jwt.JwtService;
@@ -36,6 +37,8 @@ public class UsuarioService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final BlockedUsersRegistry blockedUsersRegistry;
+    private final LoginAttemptService loginAttemptService;
+    private final NotificacionService notificacionService;
     private final com.almacen.warnes.modulo_seguridad.repository.SesionRepository sesionRepository;
 
     @Value("${app.setup.secret-key:WARNES-SETUP-2026}")
@@ -81,6 +84,20 @@ public class UsuarioService {
     }
 
     /**
+     * Valida la política mínima de seguridad de contraseñas:
+     * mínimo 8 caracteres, al menos una letra mayúscula y al menos un número.
+     */
+    public void validarPoliticaPassword(String password) {
+        if (password == null || password.length() < 8
+                || !password.chars().anyMatch(Character::isUpperCase)
+                || !password.chars().anyMatch(Character::isDigit)) {
+            throw new IllegalArgumentException(
+                    "La contraseña debe tener al menos 8 caracteres, incluir al menos una letra mayúscula y al menos un número."
+            );
+        }
+    }
+
+    /**
      * Registra un nuevo usuario llamando al procedimiento almacenado
      * sp_usuarios_insertar
      * Cifra la contraseña con BCrypt antes de enviarla
@@ -91,6 +108,7 @@ public class UsuarioService {
             throw new IllegalArgumentException("El nombre de usuario '" + dto.getUsuario() + "' ya está registrado.");
         }
 
+        validarPoliticaPassword(dto.getPassword());
         String passwordHash = passwordEncoder.encode(dto.getPassword());
 
         return jdbcTemplate.execute((Connection conn) -> {
@@ -168,8 +186,21 @@ public class UsuarioService {
                 org.slf4j.LoggerFactory.getLogger(UsuarioService.class)
                         .warn("No se pudo cerrar la sesión activa tras bloquear usuarioId {}: {}", usuarioId, e.getMessage());
             }
+
+            usuarioRepository.findById(usuarioId).ifPresent(target -> {
+                String nombre = ((target.getNombres() != null ? target.getNombres() : "") + " " +
+                        (target.getApellidos() != null ? target.getApellidos() : "")).trim();
+                notificacionService.emitirParaRol(
+                        3,
+                        8,
+                        "Cuenta de Usuario Bloqueada",
+                        "La cuenta de " + nombre + " (@" + target.getUsuario() + ") fue bloqueada por administración.",
+                        "/admin/usuarios"
+                );
+            });
         } else {
             blockedUsersRegistry.markActive(usuarioId);
+            loginAttemptService.resetearIntentos(usuarioId);
         }
     }
 
@@ -189,8 +220,14 @@ public class UsuarioService {
             throw new LockedException("Tu cuenta se encuentra bloqueada. Contacta con un propietario o administrador del sistema.");
         }
 
+        loginAttemptService.verificarCooldownPropietario(usuario);
+
         if (!passwordEncoder.matches(dto.getPassword(), usuario.getPassword())) {
-            throw new BadCredentialsException("Usuario o contraseña incorrectos");
+            throw loginAttemptService.registrarFalloPassword(usuario);
+        }
+
+        if (usuario.getIntentosFallidos() != null && usuario.getIntentosFallidos() > 0) {
+            loginAttemptService.resetearIntentos(usuario.getUsuarioId());
         }
 
         String token = jwtService.generarToken(usuario.getUsuarioId(), usuario.getUsuario(), usuario.getRolId());
@@ -239,6 +276,16 @@ public class UsuarioService {
         }
 
         jdbcTemplate.update("CALL sp_usuarios_solicitar_recuperacion(?)", usuario);
+
+        String nombreCompleto = ((u.getNombres() != null ? u.getNombres() : "") + " " +
+                (u.getApellidos() != null ? u.getApellidos() : "")).trim();
+        notificacionService.emitirParaRol(
+                3,
+                7,
+                "Solicitud de Recuperación de Contraseña",
+                "El usuario @" + u.getUsuario() + " (" + nombreCompleto + ") ha solicitado el restablecimiento de su contraseña.",
+                "/admin/usuarios"
+        );
     }
 
     /**
@@ -296,18 +343,23 @@ public class UsuarioService {
      */
     @Transactional
     public void recuperarContrasena(RecuperarContrasenaDTO dto) {
+        validarPoliticaPassword(dto.getNuevaPassword());
+
         Usuario usuario = usuarioRepository.findByUsuarioAndMarcaBajaFalse(dto.getUsuario())
                 .orElseThrow(() -> new IllegalArgumentException(
                         "No se encontró ningún usuario activo con el nombre: " + dto.getUsuario()));
 
         usuario.setPassword(passwordEncoder.encode(dto.getNuevaPassword()));
         usuario.setEstado(1); // Restablecer a 1 ('Activo')
+        usuario.setIntentosFallidos(0);
         usuario.setFechaModificacion(LocalDateTime.now());
         if (dto.getUsuarioModificacion() != null) {
             usuario.setUsuarioModificacion(dto.getUsuarioModificacion());
         }
         usuarioRepository.save(usuario);
         blockedUsersRegistry.markActive(usuario.getUsuarioId());
+        loginAttemptService.limpiarCooldownMemoria(usuario.getUsuarioId());
+        notificacionService.resolverAlertasRecuperacionPassword(usuario.getUsuario());
     }
 
     /**
@@ -323,11 +375,15 @@ public class UsuarioService {
             throw new BadCredentialsException("La contraseña actual no coincide");
         }
 
+        validarPoliticaPassword(dto.getNuevaPassword());
+
         usuario.setPassword(passwordEncoder.encode(dto.getNuevaPassword()));
         usuario.setEstado(1); // Asegurar que quede en 1 ('Activo')
+        usuario.setIntentosFallidos(0);
         usuario.setFechaModificacion(LocalDateTime.now());
         usuario.setUsuarioModificacion(dto.getUsuarioId());
         usuarioRepository.save(usuario);
         blockedUsersRegistry.markActive(usuario.getUsuarioId());
+        loginAttemptService.limpiarCooldownMemoria(usuario.getUsuarioId());
     }
 }

@@ -101,6 +101,42 @@ public class NotificacionController {
         }
     }
 
+    @Operation(summary = "Eliminar permanentemente todas las notificaciones leídas",
+            description = "Elimina definitivamente las notificaciones marcadas como leídas visibles para el usuario.")
+    @DeleteMapping("/leidas")
+    public ResponseEntity<?> eliminarTodasLeidas(
+            @Parameter(description = "ID explícito de usuario (opcional si hay JWT)")
+            @RequestParam(required = false) Integer usuarioId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        try {
+            return ResponseEntity.ok(notificacionService.eliminarTodasLeidas(usuarioId, authHeader));
+        } catch (Exception e) {
+            log.error("Error al eliminar notificaciones leídas: {}", e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Error al eliminar notificaciones leídas: " + e.getMessage()));
+        }
+    }
+
+    @Operation(summary = "Eliminar permanentemente una notificación leída",
+            description = "Elimina definitivamente una notificación de la sección Leídos.")
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> eliminarNotificacion(
+            @Parameter(description = "ID de la notificación leída a eliminar", required = true)
+            @PathVariable("id") String id,
+            @Parameter(description = "ID explícito de usuario (opcional si hay JWT)")
+            @RequestParam(required = false) Integer usuarioId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        try {
+            return ResponseEntity.ok(notificacionService.eliminarNotificacion(id, usuarioId, authHeader));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            log.error("Error al eliminar notificación {}: {}", id, e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Error interno al eliminar notificación: " + e.getMessage()));
+        }
+    }
+
     @Operation(summary = "Crear nueva notificación física",
             description = "Registra una notificación formal en la tabla `Notificaciones` clasificada por el Grupo 10 de Conceptos.")
     @ApiResponses({
@@ -268,6 +304,8 @@ public class NotificacionController {
             Map<String, Object> res = notificacionService.actualizarVencimientoGlobal(
                     request.getDiasAnticipacion(), usuarioId, authHeader);
             return ResponseEntity.ok(res);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             log.error("Error al actualizar vencimiento global: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -292,6 +330,8 @@ public class NotificacionController {
             Map<String, Object> res = notificacionService.actualizarVencimientoIndividual(
                     request, usuarioId, authHeader);
             return ResponseEntity.ok(res);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {

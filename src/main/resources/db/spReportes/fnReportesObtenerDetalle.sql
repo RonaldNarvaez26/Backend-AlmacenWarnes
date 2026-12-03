@@ -22,6 +22,7 @@ RETURNS TABLE (
     monto_salidas DECIMAL(8,2),
     utilidad DECIMAL(8,2),
     datos_snapshot JSONB,
+    usuario_creacion INT,
     nombre_usuario VARCHAR,
     fecha_creacion TIMESTAMP,
     entradas JSONB,
@@ -45,6 +46,7 @@ BEGIN
         r.monto_salidas,
         r.utilidad,
         r.datos_snapshot,
+        r.usuario_creacion,
         (u.nombres || ' ' || u.apellidos)::VARCHAR AS nombre_usuario,
         r.fecha_creacion,
 

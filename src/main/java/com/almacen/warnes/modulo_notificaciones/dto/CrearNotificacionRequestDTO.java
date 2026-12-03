@@ -18,15 +18,15 @@ public class CrearNotificacionRequestDTO {
 
     private Integer rolDestino;
 
-    @NotNull(message = "El tipo de notificación (Grupo 10) es obligatorio")
+    @NotNull(message = "El tipo de notificación es obligatorio")
     private Integer tipoNotificacion;
 
     @NotBlank(message = "El título de la alerta es obligatorio")
-    @Size(max = 100, message = "El título no puede exceder 100 caracteres")
+    @Size(max = 255, message = "El título no puede exceder 255 caracteres")
     private String tituloAlerta;
 
     @NotBlank(message = "El mensaje de la alerta es obligatorio")
-    @Size(max = 255, message = "El mensaje no puede exceder 255 caracteres")
+    @Size(max = 1000, message = "El mensaje no puede exceder 1000 caracteres")
     private String mensajeAlerta;
 
     @NotBlank(message = "La dirección o ruta de acción es obligatoria")

@@ -180,6 +180,18 @@ public class NotificacionProcedureRepository {
     }
 
     /**
+     * Obtiene el código interno de una sucursal (ej. SUC-001) para etiquetar alertas globales del Propietario.
+     */
+    public String obtenerCodigoSucursal(Integer sucursalId) {
+        if (sucursalId == null || sucursalId <= 0) {
+            return null;
+        }
+        String sql = "SELECT codigo_interno FROM sucursales WHERE sucursal_id = ? AND marca_baja = FALSE LIMIT 1";
+        List<String> list = jdbcTemplate.query(sql, (rs, rowNum) -> rs.getString("codigo_interno"), sucursalId);
+        return list.isEmpty() ? ("SUC-" + sucursalId) : list.get(0);
+    }
+
+    /**
      * Invoca la función fn_notificaciones_config_vencimiento_listar()
      */
     public List<ConfigVencimientoCategoriaDTO> listarConfiguracionVencimiento() {

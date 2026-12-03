@@ -5,6 +5,7 @@ import com.almacen.warnes.modulo_notificaciones.model.Notificacion;
 import com.almacen.warnes.modulo_notificaciones.repository.NotificacionProcedureRepository;
 import com.almacen.warnes.modulo_notificaciones.repository.NotificacionRepository;
 import com.almacen.warnes.modulo_seguridad.model.Usuario;
+import com.almacen.warnes.modulo_seguridad.repository.UsuarioRepository;
 import com.almacen.warnes.modulo_seguridad.util.SecurityContextHelper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +27,7 @@ public class NotificacionService {
     private final NotificacionRepository notificacionRepository;
     private final NotificacionProcedureRepository notificacionProcedureRepository;
     private final SecurityContextHelper securityContextHelper;
+    private final UsuarioRepository usuarioRepository;
 
     /**
      * Obtiene el listado consolidado de notificaciones activas para el usuario en sesión
@@ -53,10 +55,14 @@ public class NotificacionService {
         log.info("Listando notificaciones para usuarioId: {}, rolId: {}, sucursalId: {}", usuarioId, rolId, sucursalId);
         List<NotificacionItemDTO> notificaciones = notificacionProcedureRepository.listarNotificaciones(usuarioId, rolId, sucursalId);
 
-        long criticas = notificaciones.stream().filter(n -> "CRITICA".equalsIgnoreCase(n.getSeveridad())).count();
-        long altas = notificaciones.stream().filter(n -> "ALTA".equalsIgnoreCase(n.getSeveridad())).count();
-        long advertencias = notificaciones.stream().filter(n -> "ADVERTENCIA".equalsIgnoreCase(n.getSeveridad())).count();
-        long informativas = notificaciones.stream().filter(n -> "INFORMATIVA".equalsIgnoreCase(n.getSeveridad())).count();
+        List<NotificacionItemDTO> noLeidas = notificaciones.stream()
+                .filter(n -> !Boolean.TRUE.equals(n.getLeido()))
+                .toList();
+
+        long criticas = noLeidas.stream().filter(n -> "CRITICA".equalsIgnoreCase(n.getSeveridad())).count();
+        long altas = noLeidas.stream().filter(n -> "ALTA".equalsIgnoreCase(n.getSeveridad())).count();
+        long advertencias = noLeidas.stream().filter(n -> "ADVERTENCIA".equalsIgnoreCase(n.getSeveridad())).count();
+        long informativas = noLeidas.stream().filter(n -> "INFORMATIVA".equalsIgnoreCase(n.getSeveridad())).count();
 
         return NotificacionResponseDTO.builder()
                 .notificaciones(notificaciones)
@@ -64,17 +70,26 @@ public class NotificacionService {
                 .totalAltas(altas)
                 .totalAdvertencias(advertencias)
                 .totalInformativas(informativas)
-                .totalGeneral(notificaciones.size())
+                .totalGeneral(noLeidas.size())
                 .build();
     }
 
     /**
-     * Marca una notificación específica como leída en la base de datos
+     * Marca una notificación específica como leída en la base de datos.
+     * Para alertas dinámicas de Stock (1, 2) y Lotes (9, 10), persiste un registro leído en la tabla Notificaciones.
      */
     @Transactional
     public Map<String, Object> marcarLeido(String idNotificacionStr, Integer usuarioIdParam, String authHeader) {
         Optional<Usuario> usuarioOpt = securityContextHelper.obtenerUsuarioSesion(usuarioIdParam, authHeader);
+        if (usuarioOpt.isEmpty() && usuarioIdParam != null) {
+            usuarioOpt = usuarioRepository.findById(usuarioIdParam);
+        }
+
         Integer usuarioId = usuarioOpt.map(Usuario::getUsuarioId).orElse(usuarioIdParam);
+        Integer rolId = usuarioOpt.map(u -> u.getRolId() != null ? u.getRolId() : 3).orElse(3);
+        Integer sucursalConsulta = (rolId == 3)
+                ? null
+                : usuarioOpt.map(u -> u.getSucursalId() != null ? u.getSucursalId() : 1).orElse(1);
 
         Map<String, Object> respuesta = new HashMap<>();
 
@@ -87,7 +102,33 @@ public class NotificacionService {
             respuesta.put("mensaje", resultado ? "Notificación marcada como leída exitosamente." : "No se encontró la notificación o ya estaba leída.");
             return respuesta;
         } catch (NumberFormatException e) {
-            // Notificación dinámica (e.g. STOCK_1_2 o DASH_REQ_2) que no reside físicamente en la tabla Notificaciones
+            if (usuarioId != null && idNotificacionStr.startsWith("DASH_REQ_")) {
+                if (marcarSolicitudDashboardLeida(idNotificacionStr)) {
+                    respuesta.put("exito", true);
+                    respuesta.put("idNotificacion", idNotificacionStr);
+                    respuesta.put("mensaje", "Solicitud de Dashboard marcada como leída.");
+                    return respuesta;
+                }
+            }
+
+            if (usuarioId != null && esAlertaDinamicaInventario(idNotificacionStr)) {
+                List<NotificacionItemDTO> activas = notificacionProcedureRepository.listarNotificaciones(
+                        usuarioId, rolId, sucursalConsulta);
+                Optional<NotificacionItemDTO> encontrada = activas.stream()
+                        .filter(item -> idNotificacionStr.equals(item.getIdNotificacion()))
+                        .findFirst();
+
+                if (encontrada.isPresent()) {
+                    persistirLecturaDinamica(usuarioId, encontrada.get());
+                    log.info("Alerta dinámica de inventario {} persistida como leída en BD para usuarioId {}.",
+                            idNotificacionStr, usuarioId);
+                    respuesta.put("exito", true);
+                    respuesta.put("idNotificacion", idNotificacionStr);
+                    respuesta.put("mensaje", "Alerta de inventario marcada como leída y registrada en historial.");
+                    return respuesta;
+                }
+            }
+
             log.info("Notificación con identificador dinámico {}. Marcada como atendida a nivel de sesión.", idNotificacionStr);
             respuesta.put("exito", true);
             respuesta.put("idNotificacion", idNotificacionStr);
@@ -97,29 +138,177 @@ public class NotificacionService {
     }
 
     /**
-     * Marca todas las notificaciones pendientes del usuario o su rol como leídas
+     * Marca todas las notificaciones pendientes del usuario o su rol como leídas,
+     * incluyendo las alertas dinámicas de Stock (1, 2) y Lotes (9, 10).
      */
     @Transactional
     public Map<String, Object> marcarTodasLeidas(Integer usuarioIdParam, String authHeader) {
         Optional<Usuario> usuarioOpt = securityContextHelper.obtenerUsuarioSesion(usuarioIdParam, authHeader);
+        if (usuarioOpt.isEmpty() && usuarioIdParam != null) {
+            usuarioOpt = usuarioRepository.findById(usuarioIdParam);
+        }
 
         Integer usuarioId = 1;
         Integer rolId = 3;
+        Integer sucursalConsulta = null;
 
         if (usuarioOpt.isPresent()) {
             Usuario u = usuarioOpt.get();
             usuarioId = u.getUsuarioId();
             rolId = u.getRolId() != null ? u.getRolId() : 3;
+            sucursalConsulta = (rolId == 3) ? null : (u.getSucursalId() != null ? u.getSucursalId() : 1);
         } else if (usuarioIdParam != null) {
             usuarioId = usuarioIdParam;
         }
 
-        int afectadas = notificacionProcedureRepository.marcarTodasNotificacionesLeidas(usuarioId, rolId);
+        int afectadasFisicas = notificacionProcedureRepository.marcarTodasNotificacionesLeidas(usuarioId, rolId);
+        int afectadasDinamicas = 0;
+
+        List<NotificacionItemDTO> activas = notificacionProcedureRepository.listarNotificaciones(
+                usuarioId, rolId, sucursalConsulta);
+        for (NotificacionItemDTO item : activas) {
+            if (esAlertaDinamicaInventario(item.getIdNotificacion())) {
+                persistirLecturaDinamica(usuarioId, item);
+                afectadasDinamicas++;
+            } else if (item.getIdNotificacion() != null && item.getIdNotificacion().startsWith("DASH_REQ_")) {
+                if (marcarSolicitudDashboardLeida(item.getIdNotificacion())) {
+                    afectadasDinamicas++;
+                }
+            }
+        }
+
+        int totalAfectadas = afectadasFisicas + afectadasDinamicas;
 
         Map<String, Object> respuesta = new HashMap<>();
         respuesta.put("exito", true);
-        respuesta.put("totalAfectadas", afectadas);
-        respuesta.put("mensaje", "Se han marcado " + afectadas + " notificaciones como leídas.");
+        respuesta.put("totalAfectadas", totalAfectadas);
+        respuesta.put("mensaje", "Se han marcado " + totalAfectadas + " notificaciones como leídas.");
+        return respuesta;
+    }
+
+    private boolean marcarSolicitudDashboardLeida(String idNotificacion) {
+        try {
+            int supervisorId = Integer.parseInt(idNotificacion.substring("DASH_REQ_".length()));
+            Optional<Usuario> supOpt = usuarioRepository.findById(supervisorId);
+            if (supOpt.isPresent() && supOpt.get().getUsuario() != null) {
+                int actualizadas = notificacionRepository.marcarLeidasPorTipoYUsuarioTexto(5, supOpt.get().getUsuario());
+                return actualizadas > 0;
+            }
+        } catch (Exception e) {
+            log.warn("No se pudo marcar como leída la solicitud {}: {}", idNotificacion, e.getMessage());
+        }
+        return false;
+    }
+
+    private boolean esAlertaDinamicaInventario(String idNotificacion) {
+        if (idNotificacion == null) return false;
+        return idNotificacion.startsWith("STOCK_")
+                || idNotificacion.startsWith("LOTE_VENC_")
+                || idNotificacion.startsWith("LOTE_POR_VENCER_");
+    }
+
+    private void persistirLecturaDinamica(Integer usuarioId, NotificacionItemDTO item) {
+        if (usuarioId == null || item == null || item.getTipoNotificacion() == null) return;
+
+        String direccionClave = "/inventario?alerta=" + item.getIdNotificacion();
+        if (direccionClave.length() > 100) {
+            direccionClave = direccionClave.substring(0, 100);
+        }
+
+        LocalDateTime ahora = LocalDateTime.now();
+        Optional<Notificacion> previaOpt = notificacionRepository
+                .findFirstByUsuarioDestinoAndTipoNotificacionAndDireccionAndLeidoTrueOrderByFechaLeidoDesc(
+                        usuarioId, item.getTipoNotificacion(), direccionClave);
+
+        if (previaOpt.isPresent()) {
+            Notificacion previa = previaOpt.get();
+            previa.setTituloAlerta(item.getTitulo());
+            previa.setMensajeAlerta(item.getMensaje());
+            previa.setFechaLeido(ahora);
+            previa.setOculto(false);
+            notificacionRepository.save(previa);
+            return;
+        }
+
+        Notificacion registro = Notificacion.builder()
+                .usuarioDestino(usuarioId)
+                .tipoNotificacion(item.getTipoNotificacion())
+                .tituloAlerta(item.getTitulo())
+                .mensajeAlerta(item.getMensaje())
+                .direccion(direccionClave)
+                .leido(true)
+                .oculto(false)
+                .fechaEmision(item.getFechaEvento() != null ? item.getFechaEvento() : ahora)
+                .fechaLeido(ahora)
+                .build();
+        notificacionRepository.save(registro);
+    }
+
+    /**
+     * Elimina permanentemente una notificación ya leída (ocultando las dinámicas de inventario para que no reaparezcan).
+     */
+    @Transactional
+    public Map<String, Object> eliminarNotificacion(String idNotificacionStr, Integer usuarioIdParam, String authHeader) {
+        Optional<Usuario> usuarioOpt = securityContextHelper.obtenerUsuarioSesion(usuarioIdParam, authHeader);
+        if (usuarioOpt.isEmpty() && usuarioIdParam != null) {
+            usuarioOpt = usuarioRepository.findById(usuarioIdParam);
+        }
+        Integer usuarioId = usuarioOpt.map(Usuario::getUsuarioId).orElse(usuarioIdParam);
+        Integer rolId = usuarioOpt.map(u -> u.getRolId() != null ? u.getRolId() : 3).orElse(3);
+
+        Integer idNotificacion;
+        try {
+            idNotificacion = Integer.parseInt(idNotificacionStr);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Solo se pueden eliminar notificaciones registradas y marcadas como leídas.");
+        }
+
+        Notificacion n = notificacionRepository.findById(idNotificacion)
+                .orElseThrow(() -> new IllegalArgumentException("La notificación ya no existe o fue eliminada."));
+
+        boolean autorizado = (n.getUsuarioDestino() != null && n.getUsuarioDestino().equals(usuarioId))
+                || (n.getUsuarioDestino() == null && (n.getRolDestino() == null || n.getRolDestino().equals(rolId)));
+        if (!autorizado) {
+            throw new IllegalArgumentException("No tienes permisos para eliminar esta notificación.");
+        }
+        if (!Boolean.TRUE.equals(n.getLeido())) {
+            throw new IllegalArgumentException("Primero marca la notificación como leída antes de eliminarla.");
+        }
+
+        if (n.getDireccion() != null && n.getDireccion().startsWith("/inventario?alerta=")) {
+            n.setOculto(true);
+            notificacionRepository.save(n);
+        } else {
+            notificacionRepository.delete(n);
+        }
+
+        Map<String, Object> respuesta = new HashMap<>();
+        respuesta.put("exito", true);
+        respuesta.put("idNotificacion", idNotificacion);
+        respuesta.put("mensaje", "Notificación eliminada permanentemente.");
+        return respuesta;
+    }
+
+    /**
+     * Elimina permanentemente todas las notificaciones ya leídas visibles para el usuario.
+     */
+    @Transactional
+    public Map<String, Object> eliminarTodasLeidas(Integer usuarioIdParam, String authHeader) {
+        Optional<Usuario> usuarioOpt = securityContextHelper.obtenerUsuarioSesion(usuarioIdParam, authHeader);
+        if (usuarioOpt.isEmpty() && usuarioIdParam != null) {
+            usuarioOpt = usuarioRepository.findById(usuarioIdParam);
+        }
+        Integer usuarioId = usuarioOpt.map(Usuario::getUsuarioId).orElse(usuarioIdParam != null ? usuarioIdParam : 1);
+        Integer rolId = usuarioOpt.map(u -> u.getRolId() != null ? u.getRolId() : 3).orElse(3);
+
+        int ocultadas = notificacionRepository.ocultarLeidasInventario(usuarioId, rolId);
+        int eliminadas = notificacionRepository.eliminarFisicamenteLeidas(usuarioId, rolId);
+        int total = ocultadas + eliminadas;
+
+        Map<String, Object> respuesta = new HashMap<>();
+        respuesta.put("exito", true);
+        respuesta.put("totalEliminadas", total);
+        respuesta.put("mensaje", "Se eliminaron permanentemente " + total + " notificaciones leídas.");
         return respuesta;
     }
 
@@ -140,6 +329,109 @@ public class NotificacionService {
                 .build();
 
         return notificacionRepository.save(entidad);
+    }
+
+    /**
+     * Emite una notificación dirigida a un rol específico sin abortar la transacción principal si fallara.
+     */
+    @Transactional
+    public void emitirParaRol(
+            Integer rolDestino,
+            Integer tipoNotificacion,
+            String titulo,
+            String mensaje,
+            String direccion
+    ) {
+        try {
+            Notificacion entidad = Notificacion.builder()
+                    .rolDestino(rolDestino)
+                    .tipoNotificacion(tipoNotificacion)
+                    .tituloAlerta(titulo)
+                    .mensajeAlerta(mensaje)
+                    .direccion(direccion)
+                    .leido(false)
+                    .fechaEmision(LocalDateTime.now())
+                    .build();
+            notificacionRepository.save(entidad);
+        } catch (Exception e) {
+            log.warn("No se pudo registrar notificación tipo {} para rol {}: {}", tipoNotificacion, rolDestino, e.getMessage());
+        }
+    }
+
+    /**
+     * Emite una notificación separada para Propietario (rol 3) y a los Supervisores activos de la sucursal mediante usuario_destino.
+     */
+    @Transactional
+    public void emitirParaPropietarioYSupervisor(
+            Integer sucursalId,
+            Integer tipoNotificacion,
+            String titulo,
+            String mensaje,
+            String direccion
+    ) {
+        String mensajePropietario = mensaje;
+        if (sucursalId != null && sucursalId > 0) {
+            try {
+                String codigoSuc = notificacionProcedureRepository.obtenerCodigoSucursal(sucursalId);
+                if (codigoSuc != null && !codigoSuc.isBlank()) {
+                    mensajePropietario = "[" + codigoSuc + "] " + mensaje;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        emitirParaRol(3, tipoNotificacion, titulo, mensajePropietario, direccion);
+        if (sucursalId == null) {
+            return;
+        }
+        try {
+            List<Usuario> supervisores = usuarioRepository.findSupervisoresActivosPorSucursal(sucursalId);
+            for (Usuario sup : supervisores) {
+                emitirParaUsuario(sup.getUsuarioId(), tipoNotificacion, titulo, mensaje, direccion);
+            }
+        } catch (Exception e) {
+            log.warn("No se pudo notificar a supervisores de la sucursal {}: {}", sucursalId, e.getMessage());
+        }
+    }
+
+    /**
+     * Emite una notificación dirigida a un usuario específico.
+     */
+    @Transactional
+    public void emitirParaUsuario(
+            Integer usuarioDestino,
+            Integer tipoNotificacion,
+            String titulo,
+            String mensaje,
+            String direccion
+    ) {
+        if (usuarioDestino == null) return;
+        try {
+            Notificacion entidad = Notificacion.builder()
+                    .usuarioDestino(usuarioDestino)
+                    .tipoNotificacion(tipoNotificacion)
+                    .tituloAlerta(titulo)
+                    .mensajeAlerta(mensaje)
+                    .direccion(direccion)
+                    .leido(false)
+                    .fechaEmision(LocalDateTime.now())
+                    .build();
+            notificacionRepository.save(entidad);
+        } catch (Exception e) {
+            log.warn("No se pudo registrar notificación tipo {} para usuario {}: {}", tipoNotificacion, usuarioDestino, e.getMessage());
+        }
+    }
+
+    /**
+     * Marca como leídas las solicitudes de recuperación de contraseña (tipo 7) ya atendidas para un usuario.
+     */
+    @Transactional
+    public void resolverAlertasRecuperacionPassword(String username) {
+        if (username == null || username.isBlank()) return;
+        try {
+            notificacionRepository.marcarLeidasPorTipoYUsuarioTexto(7, username.trim());
+        } catch (Exception e) {
+            log.warn("No se pudieron cerrar alertas de recuperación para @{}: {}", username, e.getMessage());
+        }
     }
 
     /**
@@ -322,6 +614,21 @@ public class NotificacionService {
                 .build();
     }
 
+    private Integer validarPropietarioConfig(Integer usuarioIdParam, String authHeader) {
+        Optional<Usuario> usuarioOpt = securityContextHelper.obtenerUsuarioSesion(usuarioIdParam, authHeader);
+        if (usuarioOpt.isEmpty() && usuarioIdParam != null) {
+            usuarioOpt = usuarioRepository.findById(usuarioIdParam);
+        }
+        if (usuarioOpt.isPresent()) {
+            Usuario u = usuarioOpt.get();
+            if (u.getRolId() == null || u.getRolId() != 3) {
+                throw new SecurityException("Solo el Propietario puede modificar los parámetros de vencimiento.");
+            }
+            return u.getUsuarioId();
+        }
+        return usuarioIdParam != null ? usuarioIdParam : 1;
+    }
+
     /**
      * Consulta la configuración actual de días de anticipación de vencimiento por categoría de producto
      */
@@ -334,8 +641,7 @@ public class NotificacionService {
      */
     @Transactional
     public Map<String, Object> actualizarVencimientoGlobal(int diasAnticipacion, Integer usuarioIdParam, String authHeader) {
-        Optional<Usuario> usuarioOpt = securityContextHelper.obtenerUsuarioSesion(usuarioIdParam, authHeader);
-        Integer usuarioId = usuarioOpt.map(Usuario::getUsuarioId).orElse(usuarioIdParam != null ? usuarioIdParam : 1);
+        Integer usuarioId = validarPropietarioConfig(usuarioIdParam, authHeader);
 
         log.info("Actualizando vencimiento global a {} días por usuarioId: {}", diasAnticipacion, usuarioId);
         return notificacionProcedureRepository.actualizarVencimientoGlobal(diasAnticipacion, usuarioId);
@@ -350,8 +656,7 @@ public class NotificacionService {
             Integer usuarioIdParam,
             String authHeader
     ) {
-        Optional<Usuario> usuarioOpt = securityContextHelper.obtenerUsuarioSesion(usuarioIdParam, authHeader);
-        Integer usuarioId = usuarioOpt.map(Usuario::getUsuarioId).orElse(usuarioIdParam != null ? usuarioIdParam : 1);
+        Integer usuarioId = validarPropietarioConfig(usuarioIdParam, authHeader);
 
         Map<String, Object> respuesta = new HashMap<>();
 

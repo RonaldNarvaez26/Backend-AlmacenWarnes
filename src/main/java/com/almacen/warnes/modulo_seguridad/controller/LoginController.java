@@ -6,6 +6,7 @@ import com.almacen.warnes.modulo_seguridad.dto.LoginResponseDTO;
 import com.almacen.warnes.modulo_seguridad.dto.PrimerAdminRegistroDTO;
 import com.almacen.warnes.modulo_seguridad.dto.RecuperarContrasenaDTO;
 import com.almacen.warnes.modulo_seguridad.dto.SolicitarRecuperacionDTO;
+import com.almacen.warnes.modulo_seguridad.service.LoginAttemptService;
 import com.almacen.warnes.modulo_seguridad.service.UsuarioService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -62,6 +63,15 @@ public class LoginController {
                     .body(Map.of(
                             "error", e.getMessage(),
                             "codigo", "CUENTA_BLOQUEADA"
+                    ));
+        } catch (LoginAttemptService.LoginWarningException e) {
+            log.warn("Fallo de autenticación con advertencia para usuario '{}': {} (restantes: {})",
+                    dto.getUsuario(), e.getMessage(), e.getIntentosRestantes());
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of(
+                            "error", e.getMessage(),
+                            "codigo", "ADVERTENCIA_INTENTOS",
+                            "intentosRestantes", e.getIntentosRestantes()
                     ));
         } catch (BadCredentialsException e) {
             log.warn("Fallo de autenticación para usuario '{}': {}", dto.getUsuario(), e.getMessage());

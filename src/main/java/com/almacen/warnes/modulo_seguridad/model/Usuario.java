@@ -35,6 +35,10 @@ public class Usuario {
     @Column(name = "estado")
     private Integer estado;
 
+    @Column(name = "intentos_fallidos", nullable = false)
+    @Builder.Default
+    private Integer intentosFallidos = 0;
+
     @Column(name = "password", nullable = false, length = 255)
     private String password;
 

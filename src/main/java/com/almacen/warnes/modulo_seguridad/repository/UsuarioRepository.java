@@ -2,6 +2,7 @@ package com.almacen.warnes.modulo_seguridad.repository;
 
 import com.almacen.warnes.modulo_seguridad.model.Usuario;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.query.Procedure;
 import org.springframework.data.repository.query.Param;
@@ -23,6 +24,13 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
 
     @Query("SELECT u.usuarioId FROM Usuario u WHERE u.estado = 3 OR u.marcaBaja = true")
     List<Integer> findIdsBloqueadosOBaja();
+
+    @Query("SELECT u FROM Usuario u WHERE u.rolId = 2 AND u.sucursalId = :sucursalId AND u.marcaBaja = false AND (u.estado IS NULL OR u.estado <> 3)")
+    List<Usuario> findSupervisoresActivosPorSucursal(@Param("sucursalId") Integer sucursalId);
+
+    @Modifying
+    @Query("UPDATE Usuario u SET u.intentosFallidos = :intentos WHERE u.usuarioId = :usuarioId")
+    void actualizarIntentosFallidos(@Param("usuarioId") Integer usuarioId, @Param("intentos") Integer intentos);
 
     // Llamada a la funcion fn_usuarios_listar de PostgreSQL
     @Query(value = "SELECT * FROM fn_usuarios_listar(:mostrarBajas, :rolId, :sucursalId, :textoBusqueda)", nativeQuery = true)

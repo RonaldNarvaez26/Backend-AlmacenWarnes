@@ -25,6 +25,7 @@ public class ReporteDetalleDTO {
     private BigDecimal montoSalidas;
     private BigDecimal utilidad;
     private Object datosSnapshot;
+    private Integer usuarioCreacion;
     private String nombreUsuario;
     private LocalDateTime fechaCreacion;
     private Object entradas;

@@ -173,7 +173,7 @@ public class ReporteRepository {
      */
     public Optional<ReporteDetalleDTO> obtenerDetalleReporte(Integer reporteId) {
         String sql = "SELECT reporte_id, sucursal_id, codigo_sucursal, nombre_sucursal, periodo, fecha_inicio, fecha_fin, " +
-                "monto_base, monto_entradas, monto_salidas, utilidad, datos_snapshot, nombre_usuario, " +
+                "monto_base, monto_entradas, monto_salidas, utilidad, datos_snapshot, usuario_creacion, nombre_usuario, " +
                 "fecha_creacion, entradas, salidas, movimientos " +
                 "FROM fn_reportes_obtener_detalle(?)";
 
@@ -194,6 +194,7 @@ public class ReporteRepository {
                 .montoSalidas(rs.getBigDecimal("monto_salidas"))
                 .utilidad(rs.getBigDecimal("utilidad"))
                 .datosSnapshot(parseJsonObject(rs.getString("datos_snapshot")))
+                .usuarioCreacion(rs.getObject("usuario_creacion", Integer.class))
                 .nombreUsuario(rs.getString("nombre_usuario"))
                 .fechaCreacion(rs.getTimestamp("fecha_creacion") != null
                         ? rs.getTimestamp("fecha_creacion").toLocalDateTime()

@@ -177,12 +177,12 @@ public class VentaRepository {
      * Lista ventas invocando la función almacenada sp_ventas_listar(p_sucursal_id, p_fecha, p_metodo_venta, p_estado).
      * Deserializa detalles_json consolidado y genera el reciboHtml para cada venta.
      */
-    public List<VentaResponseDTO> listarVentasSP(Integer sucursalId, LocalDate fecha, Integer metodoVenta, Integer estado) {
+    public List<VentaResponseDTO> listarVentasSP(Integer sucursalId, LocalDate fecha, Integer metodoVenta, Integer estado, Integer usuarioId) {
         String sql = "SELECT venta_id, sucursal_id, sucursal_nombre, estado, estado_nombre, precio_total, " +
                      "metodo_venta, metodo_venta_nombre, cobro_efectivo, cobro_qr, cobro_tarjeta, " +
                      "monto_recibido, cambio, cliente_id, cliente_nombre, cliente_nit, " +
                      "anulado_por, anulado_por_nombre, fecha_creacion, usuario_creacion, cajero_nombre, detalles_json " +
-                     "FROM sp_ventas_listar(?, ?, ?, ?)";
+                     "FROM sp_ventas_listar(?, ?, ?, ?, ?)";
 
         Date sqlDate = fecha != null ? Date.valueOf(fecha) : null;
 
@@ -268,7 +268,7 @@ public class VentaRepository {
                     .detalles(detalles)
                     .reciboHtml(reciboHtml)
                     .build();
-        }, sucursalId, sqlDate, metodoVenta, estado);
+        }, sucursalId, sqlDate, metodoVenta, estado, usuarioId);
     }
 
     /**

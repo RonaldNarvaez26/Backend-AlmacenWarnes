@@ -17,6 +17,7 @@ import com.almacen.warnes.modulo_inventario.entity.Proveedor;
 import com.almacen.warnes.modulo_inventario.mapper.InventarioMapper;
 import com.almacen.warnes.modulo_inventario.mapper.ProductoMapper;
 import com.almacen.warnes.modulo_inventario.repository.*;
+import com.almacen.warnes.modulo_notificaciones.service.NotificacionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -47,6 +48,7 @@ public class InventarioService {
     private final ProveedorRepository proveedorRepository;
     private final HistorialInventarioRepository historialInventarioRepository;
     private final ConceptoService conceptoService;
+    private final NotificacionService notificacionService;
     private final InventarioMapper inventarioMapper;
     private final ProductoMapper productoMapper;
     private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
@@ -209,6 +211,15 @@ public class InventarioService {
         responseDto.setDescripcionLote(dto.getDescripcionLote());
         responseDto.setPrecioLote(dto.getPrecioLote());
         responseDto.setFechaVencimiento(dto.getFechaVencimiento());
+
+        notificacionService.emitirParaPropietarioYSupervisor(
+                guardado.getSucursalId(),
+                3,
+                "Ingreso Pendiente en Sala de Espera",
+                "Se registró '" + guardado.getNombreProducto() + "' (" + guardado.getStockIngresado() + " u.) para revisión en Sala de Espera.",
+                "/inventario?tab=pendientes"
+        );
+
         return responseDto;
     }
 
@@ -272,6 +283,14 @@ public class InventarioService {
 
         // 4. Guardar los cambios usando el método .save() estándar de JPA
         InventarioPendiente actualizado = inventarioPendienteRepository.save(pendiente);
+
+        notificacionService.emitirParaPropietarioYSupervisor(
+                actualizado.getSucursalId(),
+                3,
+                "Ingreso Subsanado en Sala de Espera",
+                "El ingreso '" + actualizado.getNombreProducto() + "' fue corregido y reenviado a revisión en Sala de Espera.",
+                "/inventario?tab=pendientes"
+        );
 
         // 5. Devolver DTO persistido
         InventarioPendienteDTO responseDto = inventarioMapper.toPendienteDTO(actualizado);
@@ -387,6 +406,19 @@ public class InventarioService {
         }
 
         inventarioPendienteRepository.save(pendiente);
+
+        if (pendiente.getUsuarioCreacion() != null) {
+            String detalleObs = (observacion != null && !observacion.trim().isEmpty())
+                    ? observacion.trim()
+                    : "Revisar datos del ingreso.";
+            notificacionService.emitirParaUsuario(
+                    pendiente.getUsuarioCreacion(),
+                    4,
+                    "Mercadería Observada en Sala de Espera",
+                    "El ingreso de '" + pendiente.getNombreProducto() + "' fue observado: " + detalleObs,
+                    "/inventario?tab=pendientes"
+            );
+        }
     }
 
     @Transactional

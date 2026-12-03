@@ -42,9 +42,13 @@ BEGIN
     SET leido = TRUE,
         fecha_leido = CURRENT_TIMESTAMP
     WHERE leido = FALSE
+      AND COALESCE(oculto, FALSE) = FALSE
       AND (
           usuario_destino = p_usuario_id
-          OR (usuario_destino IS NULL AND (rol_destino IS NULL OR rol_destino = p_rol_id))
+          OR (
+              usuario_destino IS NULL
+              AND (rol_destino IS NULL OR rol_destino = p_rol_id)
+          )
       );
 
     GET DIAGNOSTICS p_afectados = ROW_COUNT;

@@ -1,5 +1,6 @@
 package com.almacen.warnes.modulo_ventas.service;
 
+import com.almacen.warnes.modulo_seguridad.model.Usuario;
 import com.almacen.warnes.modulo_ventas.dto.*;
 import com.almacen.warnes.modulo_ventas.mapper.VentaMapper;
 import com.almacen.warnes.modulo_ventas.model.Cliente;
@@ -22,6 +23,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -29,9 +31,9 @@ import java.util.Optional;
  * Implementa la lógica de negocio sobre los SPs de PostgreSQL.
  *
  * SLF4J:
- *   INFO  → operaciones normales (búsqueda, registro)
- *   WARN  → anulaciones y eventos de negocio importantes
- *   ERROR → excepciones inesperadas
+ * INFO → operaciones normales (búsqueda, registro)
+ * WARN → anulaciones y eventos de negocio importantes
+ * ERROR → excepciones inesperadas
  */
 @Slf4j
 @Service
@@ -49,8 +51,10 @@ public class VentaService {
     // =========================================================================
 
     /**
-     * Busca productos en el inventario de la sucursal dada usando fn_pos_buscar_producto.
-     * El criterio puede ser código de barras (match exacto), código interno (match exacto)
+     * Busca productos en el inventario de la sucursal dada usando
+     * fn_pos_buscar_producto.
+     * El criterio puede ser código de barras (match exacto), código interno (match
+     * exacto)
      * o parte del nombre (ILIKE).
      */
     public List<ProductoPOSDTO> buscarProducto(Integer sucursalId, String criterio) {
@@ -74,12 +78,14 @@ public class VentaService {
      * Registra la venta, descuenta el stock y genera el recibo térmico.
      *
      * FLUJO:
-     *   1. Serializa dto.detalles a JSON (formato esperado por sp_ventas_registrar)
-     *   2. Llama sp_ventas_registrar (atómico: valida cobros, inserta venta, descuenta stock por PEPS)
-     *   3. Recupera la venta y sus detalles para construir el DTO de respuesta
-     *   4. Genera el HTML del recibo (VentaMapper.generarReciboHtml)
+     * 1. Serializa dto.detalles a JSON (formato esperado por sp_ventas_registrar)
+     * 2. Llama sp_ventas_registrar (atómico: valida cobros, inserta venta,
+     * descuenta stock por PEPS)
+     * 3. Recupera la venta y sus detalles para construir el DTO de respuesta
+     * 4. Genera el HTML del recibo (VentaMapper.generarReciboHtml)
      *
-     * El SP valida internamente con FOR UPDATE (bloqueo de fila) que el stock sea suficiente,
+     * El SP valida internamente con FOR UPDATE (bloqueo de fila) que el stock sea
+     * suficiente,
      * garantizando consistencia incluso con múltiples cajeros concurrentes.
      *
      * NOTA: Este endpoint es llamado por el frontend solo cuando los 5 segundos
@@ -90,8 +96,10 @@ public class VentaService {
         log.info("Registrando venta → cajero={} sucursal={} total={} método={}",
                 dto.getUsuarioId(), dto.getSucursalId(), dto.getPrecioTotal(), dto.getMetodoVenta());
 
-        // Serializar detalles a JSON con las claves snake_case exactas requeridas por sp_ventas_registrar:
-        // [{"inventario_id": 1, "producto_id": 2, "cantidad": 1, "precio_unitario": 10.50}]
+        // Serializar detalles a JSON con las claves snake_case exactas requeridas por
+        // sp_ventas_registrar:
+        // [{"inventario_id": 1, "producto_id": 2, "cantidad": 1, "precio_unitario":
+        // 10.50}]
         String detallesJson;
         try {
             List<Map<String, Object>> detallesMapList = new ArrayList<>();
@@ -111,7 +119,8 @@ public class VentaService {
                     "Error al procesar los detalles de la venta.");
         }
 
-        // Llamar al SP — puede lanzar excepción si stock insuficiente o cobros no cuadran
+        // Llamar al SP — puede lanzar excepción si stock insuficiente o cobros no
+        // cuadran
         Integer nuevaVentaId;
         try {
             nuevaVentaId = ventaRepository.registrarVenta(dto, detallesJson);
@@ -143,7 +152,8 @@ public class VentaService {
             clienteDTO = clienteService.obtenerPorId(dto.getClienteId());
         }
 
-        // Enriquecer con nombre del cajero y sucursal (se reciben del request por simplicidad)
+        // Enriquecer con nombre del cajero y sucursal (se reciben del request por
+        // simplicidad)
         // En una futura versión pueden obtenerse desde SecurityContext
         String cajeroNombre = "Cajero #" + dto.getUsuarioId();
         String sucursalNombre = "Sucursal #" + dto.getSucursalId();
@@ -165,7 +175,8 @@ public class VentaService {
         log.warn("ANULACIÓN de venta #{} solicitada por usuario={}",
                 dto.getVentaId(), dto.getUsuarioAnulacion());
 
-        // Obtener detalles e inventario_ids antes de anular para la notificación WebSocket
+        // Obtener detalles e inventario_ids antes de anular para la notificación
+        // WebSocket
         Venta venta = ventaRepository.obtenerVentaPorId(dto.getVentaId()).orElse(null);
         List<DetalleVenta> detalles = ventaRepository.obtenerDetallesPorVenta(dto.getVentaId());
         List<Integer> inventarioIds = detalles.stream()
@@ -193,10 +204,13 @@ public class VentaService {
     // HELPER WEBSOCKET & ERRORES
     // =========================================================================
 
-    private void notificarActualizacionStock(String tipoEvento, Integer sucursalId, Integer ventaId, List<Integer> inventarioIds) {
-        if (inventarioIds == null || inventarioIds.isEmpty()) return;
+    private void notificarActualizacionStock(String tipoEvento, Integer sucursalId, Integer ventaId,
+            List<Integer> inventarioIds) {
+        if (inventarioIds == null || inventarioIds.isEmpty())
+            return;
         try {
-            List<ActualizacionStockDTO.ItemStockActualizadoDTO> items = ventaRepository.obtenerStockActualizado(inventarioIds);
+            List<ActualizacionStockDTO.ItemStockActualizadoDTO> items = ventaRepository
+                    .obtenerStockActualizado(inventarioIds);
             ActualizacionStockDTO payload = ActualizacionStockDTO.builder()
                     .tipoEvento(tipoEvento)
                     .sucursalId(sucursalId)
@@ -214,7 +228,8 @@ public class VentaService {
     }
 
     private String extraerMensajeAmigable(String raw) {
-        if (raw == null) return "Error al procesar la venta.";
+        if (raw == null)
+            return "Error al procesar la venta.";
         if (raw.contains("Stock insuficiente")) {
             int idx = raw.indexOf("Stock insuficiente");
             int endIdx = raw.indexOf("\n", idx);
@@ -233,14 +248,31 @@ public class VentaService {
     // =========================================================================
 
     /**
-     * Retorna el detalle completo de una venta con su recibo generado.
+     * Retorna el detalle completo de una venta con su recibo generado, validando
+     * acceso RBAC.
      */
-    public VentaResponseDTO obtenerVenta(Integer ventaId) {
+    public VentaResponseDTO obtenerVenta(Integer ventaId, Usuario authUser) {
         log.info("Consultando detalle venta #{}", ventaId);
 
         Venta venta = ventaRepository.obtenerVentaPorId(ventaId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Venta #" + ventaId + " no encontrada."));
+
+        if (authUser != null && authUser.getRolId() != null) {
+            if (authUser.getRolId() == 1) {
+                if (!Objects.equals(venta.getUsuarioCreacion(), authUser.getUsuarioId())
+                        || !Objects.equals(venta.getSucursalId(), authUser.getSucursalId())) {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                            "No tiene permiso para consultar ventas de otros usuarios o sucursales.");
+                }
+            } else if (authUser.getRolId() == 2) {
+                if (!Objects.equals(venta.getSucursalId(), authUser.getSucursalId())) {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                            "No tiene permiso para consultar ventas de otra sucursal.");
+                }
+            }
+        }
+
         List<DetalleVenta> detalles = ventaRepository.obtenerDetallesPorVenta(ventaId);
 
         ClienteDTO clienteDTO = null;
@@ -254,17 +286,36 @@ public class VentaService {
         return ventaMapper.toResponseDTO(venta, detalles, cajeroNombre, sucursalNombre, clienteDTO);
     }
 
+    public VentaResponseDTO obtenerVenta(Integer ventaId) {
+        return obtenerVenta(ventaId, null);
+    }
+
     // =========================================================================
     // HISTORIAL
     // =========================================================================
 
     /**
-     * Lista ventas de una sucursal invocando el procedimiento almacenado sp_ventas_listar.
-     * Soporta filtros opcionales de fecha (yyyy-MM-dd), método de venta y estado.
+     * Lista ventas de una sucursal invocando sp_ventas_listar con control RBAC:
+     * - Cajero (1): solo sus propias ventas en su sucursal asignada.
+     * - Supervisor (2): todas las ventas de su sucursal asignada.
+     * - Propietario (3): todas las ventas de la sucursal solicitada.
      */
-    public List<VentaResponseDTO> listarVentas(Integer sucursalId, String fecha, Integer metodoVenta, Integer estado) {
-        log.info("Historial ventas via SP → sucursal={} fecha='{}' metodo={} estado={}",
-                sucursalId, fecha != null ? fecha : "todas", metodoVenta, estado);
+    public List<VentaResponseDTO> listarVentas(Integer sucursalId, String fecha, Integer metodoVenta, Integer estado,
+            Usuario authUser) {
+        Integer sucursalEfectiva = sucursalId;
+        Integer usuarioEfectivo = null;
+
+        if (authUser != null && authUser.getRolId() != null) {
+            if (authUser.getRolId() == 1) {
+                sucursalEfectiva = authUser.getSucursalId();
+                usuarioEfectivo = authUser.getUsuarioId();
+            } else if (authUser.getRolId() == 2) {
+                sucursalEfectiva = authUser.getSucursalId();
+            }
+        }
+
+        log.info("Historial ventas via SP → sucursal={} usuario={} fecha='{}' metodo={} estado={}",
+                sucursalEfectiva, usuarioEfectivo, fecha != null ? fecha : "todas", metodoVenta, estado);
 
         LocalDate localDate = null;
         if (fecha != null && !fecha.isBlank()) {
@@ -275,7 +326,11 @@ public class VentaService {
             }
         }
 
-        return ventaRepository.listarVentasSP(sucursalId, localDate, metodoVenta, estado);
+        return ventaRepository.listarVentasSP(sucursalEfectiva, localDate, metodoVenta, estado, usuarioEfectivo);
+    }
+
+    public List<VentaResponseDTO> listarVentas(Integer sucursalId, String fecha, Integer metodoVenta, Integer estado) {
+        return listarVentas(sucursalId, fecha, metodoVenta, estado, null);
     }
 
     public List<VentaResponseDTO> listarVentas(Integer sucursalId, String fecha) {
@@ -287,14 +342,16 @@ public class VentaService {
     // =========================================================================
 
     /**
-     * Busca un cliente activo por NIT/CI delegando a ClienteService. Retorna null si no existe.
+     * Busca un cliente activo por NIT/CI delegando a ClienteService. Retorna null
+     * si no existe.
      */
     public ClienteDTO buscarCliente(String nit) {
         return clienteService.buscarPorNit(nit);
     }
 
     /**
-     * Registra o reactiva un cliente delegando a ClienteService (ejecuta sp_clientes_insertar).
+     * Registra o reactiva un cliente delegando a ClienteService (ejecuta
+     * sp_clientes_insertar).
      */
     @Transactional
     public ClienteDTO crearCliente(ClienteDTO dto, Integer usuarioCreacion) {

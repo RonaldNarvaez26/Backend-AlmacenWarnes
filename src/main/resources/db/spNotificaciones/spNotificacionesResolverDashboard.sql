@@ -121,6 +121,27 @@ BEGIN
         );
         p_mensaje := 'Acceso al Dashboard concedido exitosamente al supervisor ' || TRIM(v_nombre_sup) || '.';
     ELSE
+        INSERT INTO notificaciones (
+            usuario_destino,
+            rol_destino,
+            tipo_notificacion,
+            titulo_alerta,
+            mensaje_alerta,
+            direccion,
+            leido,
+            fecha_emision,
+            fecha_leido
+        ) VALUES (
+            p_supervisor_id,
+            2,
+            6,
+            'Acceso a Dashboard No Autorizado',
+            'El Propietario ha rechazado o revocado tu acceso al Dashboard Ejecutivo.',
+            '/dashboard',
+            FALSE,
+            CURRENT_TIMESTAMP,
+            NULL
+        );
         p_mensaje := 'Acceso al Dashboard revocado/rechazado para el supervisor ' || TRIM(v_nombre_sup) || '.';
     END IF;
 
