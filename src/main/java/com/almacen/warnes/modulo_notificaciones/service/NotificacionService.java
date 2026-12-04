@@ -111,7 +111,7 @@ public class NotificacionService {
                 }
             }
 
-            if (usuarioId != null && esAlertaDinamicaInventario(idNotificacionStr)) {
+            if (usuarioId != null && esAlertaDinamicaPersistible(idNotificacionStr)) {
                 List<NotificacionItemDTO> activas = notificacionProcedureRepository.listarNotificaciones(
                         usuarioId, rolId, sucursalConsulta);
                 Optional<NotificacionItemDTO> encontrada = activas.stream()
@@ -167,7 +167,7 @@ public class NotificacionService {
         List<NotificacionItemDTO> activas = notificacionProcedureRepository.listarNotificaciones(
                 usuarioId, rolId, sucursalConsulta);
         for (NotificacionItemDTO item : activas) {
-            if (esAlertaDinamicaInventario(item.getIdNotificacion())) {
+            if (esAlertaDinamicaPersistible(item.getIdNotificacion())) {
                 persistirLecturaDinamica(usuarioId, item);
                 afectadasDinamicas++;
             } else if (item.getIdNotificacion() != null && item.getIdNotificacion().startsWith("DASH_REQ_")) {
@@ -200,17 +200,21 @@ public class NotificacionService {
         return false;
     }
 
-    private boolean esAlertaDinamicaInventario(String idNotificacion) {
+    private boolean esAlertaDinamicaPersistible(String idNotificacion) {
         if (idNotificacion == null) return false;
         return idNotificacion.startsWith("STOCK_")
                 || idNotificacion.startsWith("LOTE_VENC_")
-                || idNotificacion.startsWith("LOTE_POR_VENCER_");
+                || idNotificacion.startsWith("LOTE_POR_VENCER_")
+                || idNotificacion.startsWith("SESION_10H_");
     }
 
     private void persistirLecturaDinamica(Integer usuarioId, NotificacionItemDTO item) {
         if (usuarioId == null || item == null || item.getTipoNotificacion() == null) return;
 
-        String direccionClave = "/inventario?alerta=" + item.getIdNotificacion();
+        String prefijoRuta = (item.getIdNotificacion() != null && item.getIdNotificacion().startsWith("SESION_10H_"))
+                ? "/admin/sesiones?alerta="
+                : "/inventario?alerta=";
+        String direccionClave = prefijoRuta + item.getIdNotificacion();
         if (direccionClave.length() > 100) {
             direccionClave = direccionClave.substring(0, 100);
         }
@@ -275,7 +279,8 @@ public class NotificacionService {
             throw new IllegalArgumentException("Primero marca la notificación como leída antes de eliminarla.");
         }
 
-        if (n.getDireccion() != null && n.getDireccion().startsWith("/inventario?alerta=")) {
+        if (n.getDireccion() != null && (n.getDireccion().startsWith("/inventario?alerta=")
+                || n.getDireccion().startsWith("/admin/sesiones?alerta="))) {
             n.setOculto(true);
             notificacionRepository.save(n);
         } else {

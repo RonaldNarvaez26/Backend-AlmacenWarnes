@@ -1,6 +1,9 @@
 package com.almacen.warnes.modulo_ventas.service;
 
+import com.almacen.warnes.modulo_seguridad.dto.SesionDTO;
 import com.almacen.warnes.modulo_seguridad.model.Usuario;
+import com.almacen.warnes.modulo_seguridad.repository.SesionRepository;
+import com.almacen.warnes.modulo_seguridad.repository.UsuarioRepository;
 import com.almacen.warnes.modulo_ventas.dto.*;
 import com.almacen.warnes.modulo_ventas.mapper.VentaMapper;
 import com.almacen.warnes.modulo_ventas.model.Cliente;
@@ -44,6 +47,8 @@ public class VentaService {
     private final ClienteService clienteService;
     private final VentaMapper ventaMapper;
     private final SimpMessagingTemplate messagingTemplate;
+    private final UsuarioRepository usuarioRepository;
+    private final SesionRepository sesionRepository;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     // =========================================================================
@@ -95,6 +100,17 @@ public class VentaService {
     public VentaResponseDTO registrarVenta(RegistrarVentaDTO dto) {
         log.info("Registrando venta → cajero={} sucursal={} total={} método={}",
                 dto.getUsuarioId(), dto.getSucursalId(), dto.getPrecioTotal(), dto.getMetodoVenta());
+
+        if (dto.getUsuarioId() != null) {
+            Usuario vendedor = usuarioRepository.findById(dto.getUsuarioId()).orElse(null);
+            if (vendedor != null && vendedor.getRolId() != null && vendedor.getRolId() == 1) {
+                Optional<SesionDTO> sesionActiva = sesionRepository.obtenerSesionActiva(dto.getUsuarioId());
+                if (sesionActiva.isEmpty() || !Boolean.TRUE.equals(sesionActiva.get().getCajaHabilitada())) {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                            "La caja no está habilitada. Un supervisor o propietario debe ingresar el monto inicial antes de registrar ventas.");
+                }
+            }
+        }
 
         // Serializar detalles a JSON con las claves snake_case exactas requeridas por
         // sp_ventas_registrar:

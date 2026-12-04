@@ -18,7 +18,7 @@ import java.math.BigDecimal;
 public class PartidaArqueoDTO {
 
     /**
-     * Código de concepto de pago/ingreso/egreso (Grupo 4: 1=Efectivo, 2=QR, 3=Tarjeta, 4=Mixto, 5=Otro)
+     * Código de concepto de pago/ingreso/egreso (Grupo 4: 1=Efectivo, 2=QR, 3=Tarjeta, 5=Otro)
      */
     @JsonAlias({"tipoEntrada", "tipoSalida", "tipo_entrada", "tipo_salida"})
     @NotNull(message = "El tipo de partida es obligatorio")
@@ -31,4 +31,9 @@ public class PartidaArqueoDTO {
     @NotNull(message = "La descripción es obligatoria")
     @Size(max = 40, message = "La descripción no puede exceder los 40 caracteres")
     private String descripcion;
+
+    /**
+     * Indica si la fila proviene automáticamente de las ventas recuperadas del sistema.
+     */
+    private Boolean esSistema;
 }

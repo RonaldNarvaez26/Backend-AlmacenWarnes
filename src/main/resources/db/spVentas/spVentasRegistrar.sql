@@ -25,7 +25,28 @@ DECLARE
     v_cantidad DECIMAL(8,2);
     v_precio_unitario DECIMAL(8,2);
     v_stock_actual INT;
+    v_rol_usuario INT;
+    v_monto_inicial DECIMAL(10,2);
 BEGIN
+    -- 0. Validar que si es Cajero (rol_id = 1) tenga caja habilitada con monto inicial
+    SELECT u.rol_id INTO v_rol_usuario
+    FROM Usuarios u
+    WHERE u.usuario_id = p_usuario_id AND u.marca_baja = false;
+
+    IF v_rol_usuario = 1 THEN
+        SELECT s.monto_inicial INTO v_monto_inicial
+        FROM Sesiones s
+        WHERE s.usuario_id = p_usuario_id
+          AND s.hora_sesion_cerrada IS NULL
+          AND s.marca_baja = false
+        ORDER BY s.hora_sesion_abierta DESC
+        LIMIT 1;
+
+        IF NOT FOUND OR v_monto_inicial IS NULL THEN
+            RAISE EXCEPTION 'La caja no está habilitada. Un supervisor o propietario debe ingresar el monto inicial antes de registrar ventas.';
+        END IF;
+    END IF;
+
     -- 1. Validar que la suma de los cobros mixtos coincida con el total
     IF (p_cobro_efectivo + p_cobro_qr + p_cobro_tarjeta) <> p_precio_total THEN
         RAISE EXCEPTION 'La suma de los métodos de pago no coincide con el precio total.';

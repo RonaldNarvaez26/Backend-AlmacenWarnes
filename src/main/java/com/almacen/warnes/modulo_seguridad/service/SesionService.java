@@ -1,5 +1,7 @@
 package com.almacen.warnes.modulo_seguridad.service;
 
+import com.almacen.warnes.modulo_analitica.dto.ArqueoResumenTurnoDTO;
+import com.almacen.warnes.modulo_analitica.repository.ReporteRepository;
 import com.almacen.warnes.modulo_seguridad.dto.SesionDTO;
 import com.almacen.warnes.modulo_seguridad.dto.SesionListadoDTO;
 import com.almacen.warnes.modulo_seguridad.model.Usuario;
@@ -9,8 +11,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 @Slf4j
@@ -19,6 +24,7 @@ import java.util.Optional;
 public class SesionService {
 
     private final SesionRepository sesionRepository;
+    private final ReporteRepository reporteRepository;
 
     @Transactional
     public Integer abrirSesion(Integer usuarioId) {
@@ -34,6 +40,53 @@ public class SesionService {
         Integer duracionMinutos = sesionRepository.cerrarSesion(sesionId, usuarioId);
         log.info("Sesión ID: {} cerrada con éxito. Duración: {} minutos", sesionId, duracionMinutos);
         return duracionMinutos;
+    }
+
+    @Transactional
+    public Integer cerrarSesionDirecta(Integer sesionId, Usuario usuarioAuth) {
+        if (usuarioAuth.getRolId() != null && usuarioAuth.getRolId() == 1) {
+            Optional<ArqueoResumenTurnoDTO> resumenOpt = reporteRepository.obtenerResumenTurno(usuarioAuth.getUsuarioId());
+            if (resumenOpt.isPresent()) {
+                ArqueoResumenTurnoDTO r = resumenOpt.get();
+                if (Boolean.TRUE.equals(r.getRequiereArqueo()) || Boolean.TRUE.equals(r.getCajaHabilitada())) {
+                    throw new IllegalStateException(
+                            "El cajero tiene su caja habilitada o actividad en el turno. Debe realizar el Arqueo de Caja para cerrar el turno, o usar 'Solo Cerrar Sesión' para mantenerlo abierto."
+                    );
+                }
+            }
+        }
+        return cerrarSesionDirecta(sesionId, usuarioAuth.getUsuarioId());
+    }
+
+    @Transactional
+    public Integer asignarMontoInicial(Integer sesionId, BigDecimal montoInicial, Usuario autorizador) {
+        if (autorizador == null || autorizador.getRolId() == null || (autorizador.getRolId() != 2 && autorizador.getRolId() != 3)) {
+            throw new SecurityException("Solo un Supervisor o Propietario puede asignar el monto inicial de caja.");
+        }
+        if (montoInicial == null || montoInicial.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("El monto inicial debe ser mayor o igual a 0.00.");
+        }
+
+        Map<String, Object> info = sesionRepository.obtenerInfoSesionParaAutorizacion(sesionId)
+                .orElseThrow(() -> new IllegalArgumentException("No se encontró la sesión solicitada (ID: " + sesionId + ")."));
+
+        if (info.get("hora_sesion_cerrada") != null) {
+            throw new IllegalStateException("La sesión ya fue cerrada; no se puede asignar un monto inicial.");
+        }
+
+        Integer rolCajero = info.get("rol_id") != null ? ((Number) info.get("rol_id")).intValue() : null;
+        if (rolCajero == null || rolCajero != 1) {
+            throw new IllegalStateException("Solo las sesiones de Cajeros requieren apertura con monto inicial.");
+        }
+
+        Integer sucursalCajero = info.get("sucursal_id") != null ? ((Number) info.get("sucursal_id")).intValue() : null;
+        if (autorizador.getRolId() == 2 && !Objects.equals(autorizador.getSucursalId(), sucursalCajero)) {
+            throw new SecurityException("Un supervisor solo puede habilitar cajas de cajeros de su propia sucursal.");
+        }
+
+        log.info("Asignando monto inicial Bs. {} a sesionId={} por usuarioId={} (rol={})",
+                montoInicial, sesionId, autorizador.getUsuarioId(), autorizador.getRolId());
+        return sesionRepository.asignarMontoInicial(sesionId, montoInicial, autorizador.getUsuarioId());
     }
 
     public Optional<SesionDTO> obtenerSesionActiva(Integer usuarioId) {

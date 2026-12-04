@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Data
@@ -16,4 +17,7 @@ public class SesionDTO {
     private Integer usuarioId;
     private LocalDateTime horaSesionAbierta;
     private Integer minutosTranscurridos;
+    private BigDecimal montoInicial;
+    private Boolean cajaHabilitada;
+    private Integer conteoVentas;
 }

@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Data
@@ -26,4 +27,8 @@ public class SesionListadoDTO {
     private Integer reporteId;
     private String estadoArqueo;
     private Boolean alertaSinArqueo;
+    private BigDecimal montoInicial;
+    private Boolean cajaHabilitada;
+    private Integer conteoVentas;
+    private String habilitadoPorNombre;
 }

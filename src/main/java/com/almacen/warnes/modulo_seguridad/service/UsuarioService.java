@@ -262,6 +262,41 @@ public class UsuarioService {
     }
 
     /**
+     * Valida credenciales de un Supervisor (rol 2) o Propietario (rol 3) para
+     * autorizar operaciones en caja (p. ej. asignación de monto inicial) generando un JWT
+     * sin abrir sesión en BD ni alterar el token activo del cajero.
+     */
+    public Map<String, Object> verificarSupervisorParaAutorizacion(LoginRequestDTO dto) {
+        Usuario usuario = usuarioRepository.findByUsuarioAndMarcaBajaFalse(dto.getUsuario())
+                .orElseThrow(() -> new BadCredentialsException("Usuario o contraseña incorrectos."));
+
+        if (usuario.getEstado() != null && usuario.getEstado() == 3) {
+            throw new LockedException("La cuenta autorizadora se encuentra bloqueada.");
+        }
+
+        if (!passwordEncoder.matches(dto.getPassword(), usuario.getPassword())) {
+            throw new BadCredentialsException("Usuario o contraseña incorrectos.");
+        }
+
+        if (usuario.getRolId() == null || (usuario.getRolId() != 2 && usuario.getRolId() != 3)) {
+            throw new SecurityException("Solo un Supervisor o Propietario puede autorizar el monto inicial de caja.");
+        }
+
+        String token = jwtService.generarToken(usuario.getUsuarioId(), usuario.getUsuario(), usuario.getRolId());
+        String nombreCompleto = ((usuario.getNombres() != null ? usuario.getNombres() : "") + " " +
+                (usuario.getApellidos() != null ? usuario.getApellidos() : "")).trim();
+
+        return Map.of(
+                "token", token,
+                "usuarioId", usuario.getUsuarioId(),
+                "usuario", usuario.getUsuario(),
+                "nombreCompleto", nombreCompleto,
+                "rolId", usuario.getRolId(),
+                "sucursalId", usuario.getSucursalId() != null ? usuario.getSucursalId() : 0
+        );
+    }
+
+    /**
      * Solicita la recuperación de contraseña invocando el procedimiento almacenado
      * sp_usuarios_solicitar_recuperacion
      * Cambia el estado a 2 ('Solicita Recuperación')

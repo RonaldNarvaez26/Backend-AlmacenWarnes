@@ -3,6 +3,9 @@
 -- DESCRIPCION:     REGISTRA ARQUEO DE CAJA POR TURNO DE CAJERO (OPCION B CONSOLIDADA +
 --                  SELLADO DE MOVIMIENTOS DEL TURNO + CIERRE ATOMICO DE SESION)
 -- ============================================================================================
+DROP PROCEDURE IF EXISTS sp_reportes_registrar_arqueo(INT, INT, INT, DECIMAL, JSONB, JSONB, JSONB, VARCHAR, INT);
+DROP PROCEDURE IF EXISTS sp_reportes_registrar_arqueo(INT, INT, INT, NUMERIC, JSONB, JSONB, JSONB, VARCHAR, NUMERIC, NUMERIC, INT);
+
 CREATE OR REPLACE PROCEDURE sp_reportes_registrar_arqueo(
     p_sesion_id INT,
     p_usuario_id INT,
@@ -12,35 +15,52 @@ CREATE OR REPLACE PROCEDURE sp_reportes_registrar_arqueo(
     p_entradas_json JSONB,            -- Entradas declaradas por el cajero
     p_salidas_json JSONB,             -- Salidas declaradas por el cajero
     p_periodo VARCHAR(20) DEFAULT 'Turno',
+    p_monto_final NUMERIC(12,2) DEFAULT NULL,
+    p_diferencia_arqueo NUMERIC(12,2) DEFAULT NULL,
     INOUT p_nuevo_reporte_id INT DEFAULT NULL
 )
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_fecha_inicio    TIMESTAMP;
-    v_fecha_fin       TIMESTAMP := CURRENT_TIMESTAMP;
-    v_entradas_json   JSONB := COALESCE(p_entradas_json, '[]'::JSONB);
-    v_salidas_json    JSONB := COALESCE(p_salidas_json,  '[]'::JSONB);
-    v_item            JSONB;
+    v_fecha_inicio          TIMESTAMP;
+    v_monto_inicial_sesion  NUMERIC(10,2);
+    v_rol_usuario           INT;
+    v_monto_base_final      NUMERIC(10,2);
+    v_fecha_fin             TIMESTAMP := CURRENT_TIMESTAMP;
+    v_entradas_json         JSONB := COALESCE(p_entradas_json, '[]'::JSONB);
+    v_salidas_json          JSONB := COALESCE(p_salidas_json,  '[]'::JSONB);
+    v_item                  JSONB;
 
-    v_total_entradas  NUMERIC(12,2) := 0;
-    v_total_salidas   NUMERIC(12,2) := 0;
-    v_mov_entradas    NUMERIC(12,2) := 0;
-    v_mov_salidas     NUMERIC(12,2) := 0;
-    v_duracion_sesion INT;
+    v_total_entradas        NUMERIC(12,2) := 0;
+    v_total_salidas         NUMERIC(12,2) := 0;
+    v_mov_entradas          NUMERIC(12,2) := 0;
+    v_mov_salidas           NUMERIC(12,2) := 0;
+    v_duracion_sesion       INT;
 BEGIN
     -- 1. Validar que la sesión pertenezca al usuario y siga abierta
-    SELECT s.hora_sesion_abierta INTO v_fecha_inicio
+    SELECT s.hora_sesion_abierta, s.monto_inicial, u.rol_id
+    INTO v_fecha_inicio, v_monto_inicial_sesion, v_rol_usuario
     FROM Sesiones s
+    INNER JOIN Usuarios u ON s.usuario_id = u.usuario_id
     WHERE s.sesion_id = p_sesion_id
       AND s.usuario_id = p_usuario_id
       AND s.hora_sesion_cerrada IS NULL
       AND s.marca_baja = false
-    FOR UPDATE;
+    FOR UPDATE OF s;
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'No existe una sesión abierta válida (ID: %) para el usuario %.', p_sesion_id, p_usuario_id;
     END IF;
+
+    IF v_rol_usuario = 1 AND v_monto_inicial_sesion IS NULL THEN
+        RAISE EXCEPTION 'No es posible registrar el arqueo porque la caja aún no tiene monto inicial asignado por un supervisor.';
+    END IF;
+
+    IF v_rol_usuario = 1 AND (p_monto_final IS NULL OR p_monto_final < 0) THEN
+        RAISE EXCEPTION 'Debe ingresar un monto final en efectivo válido (mayor o igual a 0.00).';
+    END IF;
+
+    v_monto_base_final := COALESCE(v_monto_inicial_sesion, p_monto_base, 0);
 
     IF jsonb_typeof(v_entradas_json) <> 'array' THEN
         RAISE EXCEPTION 'El parámetro p_entradas_json debe ser un arreglo JSON válido.';
@@ -53,12 +73,15 @@ BEGIN
     -- 2. Crear cabecera del Reporte con la ventana exacta del turno
     INSERT INTO Reportes (
         sucursal_id, periodo, fecha_inicio, fecha_fin,
-        monto_base, monto_entradas, monto_salidas, utilidad,
+        monto_base, monto_final, diferencia_arqueo, monto_entradas, monto_salidas, utilidad,
         datos_snapshot, marca_baja, fecha_creacion, usuario_creacion
     )
     VALUES (
         p_sucursal_id, p_periodo, v_fecha_inicio, v_fecha_fin,
-        p_monto_base, 0, 0, 0,
+        v_monto_base_final::DECIMAL(8,2),
+        CASE WHEN p_monto_final IS NOT NULL THEN p_monto_final::DECIMAL(10,2) ELSE NULL END,
+        CASE WHEN p_diferencia_arqueo IS NOT NULL THEN p_diferencia_arqueo::DECIMAL(10,2) ELSE NULL END,
+        0, 0, 0,
         COALESCE(p_datos_snapshot, '{}'::JSONB), false, v_fecha_fin, p_usuario_id
     )
     RETURNING reporte_id INTO p_nuevo_reporte_id;

@@ -31,30 +31,53 @@ public class ReporteRepository {
      * Consulta el resumen del turno activo para el cajero vía fn_arqueo_resumen_turno.
      */
     public Optional<ArqueoResumenTurnoDTO> obtenerResumenTurno(Integer usuarioId) {
-        String sql = "SELECT sesion_id, sucursal_id, hora_inicio_turno, conteo_ventas, " +
-                "total_ventas_efectivo, total_ventas_qr, total_ventas_tarjeta, total_ventas_general, " +
-                "total_movimientos_entrada, total_movimientos_salida, cantidad_movimientos, " +
-                "requiere_arqueo, movimientos_detalle, top_productos " +
+        String sql = "SELECT sesion_id, sucursal_id, hora_inicio_turno, monto_inicial, caja_habilitada, " +
+                "conteo_ventas, total_ventas_efectivo, total_ventas_qr, total_ventas_tarjeta, total_ventas_general, " +
+                "total_movimientos_entrada, total_movimientos_salida, " +
+                "total_movimientos_entrada_efectivo, total_movimientos_salida_efectivo, " +
+                "cantidad_movimientos, requiere_arqueo, movimientos_detalle, top_productos " +
                 "FROM fn_arqueo_resumen_turno(?)";
 
-        List<ArqueoResumenTurnoDTO> lista = jdbcTemplate.query(sql, (rs, rowNum) -> ArqueoResumenTurnoDTO.builder()
-                .sesionId((Integer) rs.getObject("sesion_id"))
-                .sucursalId((Integer) rs.getObject("sucursal_id"))
-                .horaInicioTurno(rs.getTimestamp("hora_inicio_turno") != null
-                        ? rs.getTimestamp("hora_inicio_turno").toLocalDateTime()
-                        : null)
-                .conteoVentas(rs.getInt("conteo_ventas"))
-                .totalVentasEfectivo(rs.getBigDecimal("total_ventas_efectivo"))
-                .totalVentasQr(rs.getBigDecimal("total_ventas_qr"))
-                .totalVentasTarjeta(rs.getBigDecimal("total_ventas_tarjeta"))
-                .totalVentasGeneral(rs.getBigDecimal("total_ventas_general"))
-                .totalMovimientosEntrada(rs.getBigDecimal("total_movimientos_entrada"))
-                .totalMovimientosSalida(rs.getBigDecimal("total_movimientos_salida"))
-                .cantidadMovimientos(rs.getInt("cantidad_movimientos"))
-                .requiereArqueo(rs.getBoolean("requiere_arqueo"))
-                .movimientosDetalle(parseJsonArray(rs.getString("movimientos_detalle")))
-                .topProductos(parseJsonArray(rs.getString("top_productos")))
-                .build(), usuarioId);
+        List<ArqueoResumenTurnoDTO> lista = jdbcTemplate.query(sql, (rs, rowNum) -> {
+            BigDecimal montoInicial = rs.getBigDecimal("monto_inicial");
+            BigDecimal ventasEf = rs.getBigDecimal("total_ventas_efectivo") != null
+                    ? rs.getBigDecimal("total_ventas_efectivo")
+                    : BigDecimal.ZERO;
+            BigDecimal movEntEf = rs.getBigDecimal("total_movimientos_entrada_efectivo") != null
+                    ? rs.getBigDecimal("total_movimientos_entrada_efectivo")
+                    : BigDecimal.ZERO;
+            BigDecimal movSalEf = rs.getBigDecimal("total_movimientos_salida_efectivo") != null
+                    ? rs.getBigDecimal("total_movimientos_salida_efectivo")
+                    : BigDecimal.ZERO;
+            BigDecimal efectivoEsperado = (montoInicial != null ? montoInicial : BigDecimal.ZERO)
+                    .add(ventasEf)
+                    .add(movEntEf)
+                    .subtract(movSalEf);
+
+            return ArqueoResumenTurnoDTO.builder()
+                    .sesionId((Integer) rs.getObject("sesion_id"))
+                    .sucursalId((Integer) rs.getObject("sucursal_id"))
+                    .horaInicioTurno(rs.getTimestamp("hora_inicio_turno") != null
+                            ? rs.getTimestamp("hora_inicio_turno").toLocalDateTime()
+                            : null)
+                    .montoInicial(montoInicial)
+                    .cajaHabilitada(rs.getBoolean("caja_habilitada"))
+                    .conteoVentas(rs.getInt("conteo_ventas"))
+                    .totalVentasEfectivo(ventasEf)
+                    .totalVentasQr(rs.getBigDecimal("total_ventas_qr"))
+                    .totalVentasTarjeta(rs.getBigDecimal("total_ventas_tarjeta"))
+                    .totalVentasGeneral(rs.getBigDecimal("total_ventas_general"))
+                    .totalMovimientosEntrada(rs.getBigDecimal("total_movimientos_entrada"))
+                    .totalMovimientosSalida(rs.getBigDecimal("total_movimientos_salida"))
+                    .totalMovimientosEntradaEfectivo(movEntEf)
+                    .totalMovimientosSalidaEfectivo(movSalEf)
+                    .efectivoEsperadoCaja(efectivoEsperado)
+                    .cantidadMovimientos(rs.getInt("cantidad_movimientos"))
+                    .requiereArqueo(rs.getBoolean("requiere_arqueo"))
+                    .movimientosDetalle(parseJsonArray(rs.getString("movimientos_detalle")))
+                    .topProductos(parseJsonArray(rs.getString("top_productos")))
+                    .build();
+        }, usuarioId);
 
         return lista.isEmpty() ? Optional.empty() : Optional.of(lista.get(0));
     }
@@ -70,10 +93,12 @@ public class ReporteRepository {
             String snapshotJson,
             String entradasJson,
             String salidasJson,
-            String periodo
+            String periodo,
+            BigDecimal montoFinal,
+            BigDecimal diferenciaArqueo
     ) {
         return jdbcTemplate.execute((Connection conn) -> {
-            try (CallableStatement cs = conn.prepareCall("CALL sp_reportes_registrar_arqueo(?, ?, ?, ?, CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB), ?, ?)")) {
+            try (CallableStatement cs = conn.prepareCall("CALL sp_reportes_registrar_arqueo(?, ?, ?, ?, CAST(? AS JSONB), CAST(? AS JSONB), CAST(? AS JSONB), ?, ?, ?, ?)")) {
                 cs.setInt(1, sesionId);
                 cs.setInt(2, usuarioId);
                 cs.setInt(3, sucursalId);
@@ -89,10 +114,23 @@ public class ReporteRepository {
                 cs.setString(6, entradasJson != null ? entradasJson : "[]");
                 cs.setString(7, salidasJson != null ? salidasJson : "[]");
                 cs.setString(8, periodo != null ? periodo : "Turno");
-                cs.registerOutParameter(9, Types.INTEGER);
+
+                if (montoFinal != null) {
+                    cs.setBigDecimal(9, montoFinal);
+                } else {
+                    cs.setNull(9, Types.NUMERIC);
+                }
+
+                if (diferenciaArqueo != null) {
+                    cs.setBigDecimal(10, diferenciaArqueo);
+                } else {
+                    cs.setNull(10, Types.NUMERIC);
+                }
+
+                cs.registerOutParameter(11, Types.INTEGER);
 
                 cs.execute();
-                return cs.getInt(9);
+                return cs.getInt(11);
             }
         });
     }
@@ -133,7 +171,7 @@ public class ReporteRepository {
             Integer usuarioId
     ) {
         String sql = "SELECT reporte_id, sucursal_id, codigo_sucursal, nombre_sucursal, periodo, fecha_inicio, fecha_fin, " +
-                "monto_base, monto_entradas, monto_salidas, utilidad, datos_snapshot, usuario_creacion, " +
+                "monto_base, monto_final, diferencia_arqueo, monto_entradas, monto_salidas, utilidad, datos_snapshot, usuario_creacion, " +
                 "nombre_usuario, fecha_creacion " +
                 "FROM fn_reportes_listar(CAST(? AS INT), CAST(? AS VARCHAR), CAST(? AS DATE), CAST(? AS DATE), CAST(? AS INT))";
 
@@ -150,6 +188,8 @@ public class ReporteRepository {
                         ? rs.getTimestamp("fecha_fin").toLocalDateTime()
                         : null)
                 .montoBase(rs.getBigDecimal("monto_base"))
+                .montoFinal(rs.getBigDecimal("monto_final"))
+                .diferenciaArqueo(rs.getBigDecimal("diferencia_arqueo"))
                 .montoEntradas(rs.getBigDecimal("monto_entradas"))
                 .montoSalidas(rs.getBigDecimal("monto_salidas"))
                 .utilidad(rs.getBigDecimal("utilidad"))
@@ -173,7 +213,7 @@ public class ReporteRepository {
      */
     public Optional<ReporteDetalleDTO> obtenerDetalleReporte(Integer reporteId) {
         String sql = "SELECT reporte_id, sucursal_id, codigo_sucursal, nombre_sucursal, periodo, fecha_inicio, fecha_fin, " +
-                "monto_base, monto_entradas, monto_salidas, utilidad, datos_snapshot, usuario_creacion, nombre_usuario, " +
+                "monto_base, monto_final, diferencia_arqueo, monto_entradas, monto_salidas, utilidad, datos_snapshot, usuario_creacion, nombre_usuario, " +
                 "fecha_creacion, entradas, salidas, movimientos " +
                 "FROM fn_reportes_obtener_detalle(?)";
 
@@ -190,6 +230,8 @@ public class ReporteRepository {
                         ? rs.getTimestamp("fecha_fin").toLocalDateTime()
                         : null)
                 .montoBase(rs.getBigDecimal("monto_base"))
+                .montoFinal(rs.getBigDecimal("monto_final"))
+                .diferenciaArqueo(rs.getBigDecimal("diferencia_arqueo"))
                 .montoEntradas(rs.getBigDecimal("monto_entradas"))
                 .montoSalidas(rs.getBigDecimal("monto_salidas"))
                 .utilidad(rs.getBigDecimal("utilidad"))

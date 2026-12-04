@@ -25,8 +25,19 @@ public class MovimientoService {
 
     private final MovimientoRepository movimientoRepository;
 
+    private static final Set<Integer> METODOS_MOVIMIENTO_VALIDOS = Set.of(1, 2, 3, 5);
+
+    private void validarMetodoMovimiento(Integer metodoMovimiento) {
+        if (metodoMovimiento == null || !METODOS_MOVIMIENTO_VALIDOS.contains(metodoMovimiento)) {
+            throw new IllegalArgumentException(
+                    "Método no permitido para movimientos de caja. Solo se admite Efectivo (1), QR (2), Tarjeta (3) u Otro (5)."
+            );
+        }
+    }
+
     @Transactional
     public Integer crearMovimiento(CrearMovimientoDTO dto, Usuario usuarioAutenticado) {
+        validarMetodoMovimiento(dto.getMetodoMovimiento());
         Integer sucursalIdEfectiva;
 
         // Regla obligatoria por rol:
@@ -128,6 +139,9 @@ public class MovimientoService {
 
     @Transactional
     public void modificarMovimiento(Integer movimientoId, ModificarMovimientoDTO dto, Usuario usuarioAutenticado) {
+        if (dto.getMetodoMovimiento() != null) {
+            validarMetodoMovimiento(dto.getMetodoMovimiento());
+        }
         log.info("Modificando movimiento ID: {} por usuarioId: {}", movimientoId, usuarioAutenticado.getUsuarioId());
         movimientoRepository.modificarMovimiento(
                 movimientoId,

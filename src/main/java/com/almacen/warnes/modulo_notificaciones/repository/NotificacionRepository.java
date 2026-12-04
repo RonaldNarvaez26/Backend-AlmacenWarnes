@@ -55,7 +55,7 @@ public interface NotificacionRepository extends JpaRepository<Notificacion, Inte
     @Modifying
     @Query("UPDATE Notificacion n SET n.oculto = true " +
            "WHERE n.leido = true AND n.oculto = false " +
-           "AND n.direccion LIKE '/inventario?alerta=%' " +
+           "AND (n.direccion LIKE '/inventario?alerta=%' OR n.direccion LIKE '/admin/sesiones?alerta=%') " +
            "AND (n.usuarioDestino = :usuarioId OR (n.usuarioDestino IS NULL AND (n.rolDestino IS NULL OR n.rolDestino = :rolId)))")
     int ocultarLeidasInventario(
             @Param("usuarioId") Integer usuarioId,
@@ -65,7 +65,7 @@ public interface NotificacionRepository extends JpaRepository<Notificacion, Inte
     @Modifying
     @Query("DELETE FROM Notificacion n " +
            "WHERE n.leido = true " +
-           "AND (n.direccion IS NULL OR n.direccion NOT LIKE '/inventario?alerta=%') " +
+           "AND (n.direccion IS NULL OR (n.direccion NOT LIKE '/inventario?alerta=%' AND n.direccion NOT LIKE '/admin/sesiones?alerta=%')) " +
            "AND (n.usuarioDestino = :usuarioId OR (n.usuarioDestino IS NULL AND (n.rolDestino IS NULL OR n.rolDestino = :rolId)))")
     int eliminarFisicamenteLeidas(
             @Param("usuarioId") Integer usuarioId,

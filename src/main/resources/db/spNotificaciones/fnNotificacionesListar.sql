@@ -318,6 +318,14 @@ BEGIN
               OR
               (v_es_supervisor AND u.sucursal_id = p_sucursal_id)
           )
+          AND NOT EXISTS (
+              SELECT 1
+              FROM notificaciones n
+              WHERE n.usuario_destino = p_usuario_id
+                AND n.leido = TRUE
+                AND n.tipo_notificacion = 11
+                AND n.direccion = ('/admin/sesiones?alerta=SESION_10H_' || s.sesion_id)
+          )
     )
     SELECT *
     FROM (

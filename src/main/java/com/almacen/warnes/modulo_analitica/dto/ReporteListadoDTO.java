@@ -21,6 +21,8 @@ public class ReporteListadoDTO {
     private LocalDateTime fechaInicio;
     private LocalDateTime fechaFin;
     private BigDecimal montoBase;
+    private BigDecimal montoFinal;
+    private BigDecimal diferenciaArqueo;
     private BigDecimal montoEntradas;
     private BigDecimal montoSalidas;
     private BigDecimal utilidad;

@@ -1,6 +1,8 @@
 package com.almacen.warnes.modulo_analitica.dto;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -22,9 +24,16 @@ public class RegistrarArqueoDTO {
     private Integer sesionId;
 
     /**
-     * Monto inicial de caja (opcional, por ahora se envía null).
+     * Monto inicial de caja asignado en la sesión (opcional en payload; se prioriza el de la sesión).
      */
     private BigDecimal montoBase;
+
+    /**
+     * Efectivo físico contado y declarado en caja al cierre del turno.
+     */
+    @NotNull(message = "El monto final en efectivo es obligatorio.")
+    @DecimalMin(value = "0.00", message = "El monto final en efectivo debe ser mayor o igual a 0.00.")
+    private BigDecimal montoFinal;
 
     /**
      * Indicadores congelados del turno (ventas esperadas, declaradas, diferencias, top productos).

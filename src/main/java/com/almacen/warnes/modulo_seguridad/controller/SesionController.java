@@ -1,5 +1,6 @@
 package com.almacen.warnes.modulo_seguridad.controller;
 
+import com.almacen.warnes.modulo_seguridad.dto.AsignarMontoInicialDTO;
 import com.almacen.warnes.modulo_seguridad.dto.SesionDTO;
 import com.almacen.warnes.modulo_seguridad.dto.SesionListadoDTO;
 import com.almacen.warnes.modulo_seguridad.model.Usuario;
@@ -8,6 +9,7 @@ import com.almacen.warnes.modulo_seguridad.util.SecurityContextHelper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -88,17 +90,62 @@ public class SesionController {
         }
 
         try {
-            Integer duracion = sesionService.cerrarSesionDirecta(sesionIdParam, usuarioId);
+            Integer duracion = sesionService.cerrarSesionDirecta(sesionIdParam, uOpt.get());
             return ResponseEntity.ok(Map.of(
                     "mensaje", "Sesión cerrada correctamente",
                     "sesionId", sesionIdParam,
                     "duracionMinutos", duracion != null ? duracion : 0
             ));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             log.error("Error al cerrar sesión {}: {}", sesionIdParam, e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body(Map.of("error", e.getMessage()));
         }
+    }
+
+    @Operation(summary = "Asignar o modificar monto inicial de caja", description = "Permite al Supervisor o Propietario habilitar la caja del cajero con un monto inicial (>= 0.00). Solo editable mientras el cajero tenga 0 ventas en el turno.")
+    @PostMapping("/{sesionId}/monto-inicial")
+    public ResponseEntity<?> asignarMontoInicial(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @PathVariable Integer sesionId,
+            @Valid @RequestBody AsignarMontoInicialDTO dto
+    ) {
+        Optional<Usuario> autorizadorOpt = securityContextHelper.obtenerUsuarioSesion(null, authHeader);
+        if (autorizadorOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Se requiere autenticación válida de Supervisor o Propietario."));
+        }
+
+        try {
+            Integer conteoVentas = sesionService.asignarMontoInicial(sesionId, dto.getMontoInicial(), autorizadorOpt.get());
+            return ResponseEntity.ok(Map.of(
+                    "mensaje", "Monto inicial asignado correctamente.",
+                    "sesionId", sesionId,
+                    "montoInicial", dto.getMontoInicial(),
+                    "conteoVentas", conteoVentas != null ? conteoVentas : 0
+            ));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            log.error("Error al asignar monto inicial a sesionId {}: {}", sesionId, e.getMessage(), e);
+            return ResponseEntity.badRequest().body(Map.of("error", extraerMensajeLimpio(e)));
+        }
+    }
+
+    private String extraerMensajeLimpio(Exception e) {
+        String msg = e.getCause() != null ? e.getCause().getMessage() : e.getMessage();
+        if (msg != null && msg.contains("ERROR:")) {
+            int start = msg.indexOf("ERROR:") + 6;
+            int end = msg.indexOf("\n", start);
+            if (end == -1) end = msg.length();
+            return msg.substring(start, end).trim();
+        }
+        return msg != null ? msg : "Error al procesar la solicitud de sesión.";
     }
 
     @Operation(summary = "Auditoría de sesiones históricas", description = "Lista las sesiones registradas con información de duración, estado de arqueo y alerta_sin_arqueo.")

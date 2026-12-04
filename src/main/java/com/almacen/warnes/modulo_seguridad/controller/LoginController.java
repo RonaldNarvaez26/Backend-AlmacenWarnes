@@ -212,4 +212,26 @@ public class LoginController {
                     .body(Map.of("error", "Error al cambiar la contraseña: " + e.getMessage()));
         }
     }
+
+    @Operation(
+            summary = "Verificar credenciales de Supervisor o Propietario (Autorización en caja)",
+            description = "Valida credenciales de un Supervisor o Propietario y devuelve un token JWT efímero para autorizar la apertura de caja sin abrir sesión en BD ni reemplazar la sesión del cajero."
+    )
+    @PostMapping("/verificar-supervisor")
+    public ResponseEntity<?> verificarSupervisor(@Valid @RequestBody LoginRequestDTO dto) {
+        log.info("Solicitud de autorización de supervisor por usuario '{}'", dto.getUsuario());
+        try {
+            return ResponseEntity.ok(usuarioService.verificarSupervisorParaAutorizacion(dto));
+        } catch (LockedException e) {
+            return ResponseEntity.status(HttpStatus.LOCKED).body(Map.of("error", e.getMessage()));
+        } catch (BadCredentialsException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", e.getMessage()));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            log.error("Error al verificar supervisor '{}': {}", dto.getUsuario(), e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Error al verificar autorización: " + e.getMessage()));
+        }
+    }
 }
