@@ -126,7 +126,6 @@ BEGIN
         usuario_revision,
         proveedor_id,
         descripcion_lote,
-        precio_lote,
         fecha_vencimiento,
         observacion_revision
     ) VALUES (
@@ -147,7 +146,6 @@ BEGIN
         p_usuario_creacion,
         p_proveedor_id,
         COALESCE(p_descripcion_lote, 'Lote ' || p_codigo_interno),
-        COALESCE(p_precio_lote, p_precio_compra * p_stock_ingresado),
         p_fecha_vencimiento,
         'Ingreso directo aprobado por Supervisor/Propietario'
     );

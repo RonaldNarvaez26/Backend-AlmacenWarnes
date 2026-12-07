@@ -25,6 +25,8 @@ DECLARE
     v_cantidad DECIMAL(8,2);
     v_precio_unitario DECIMAL(8,2);
     v_stock_actual INT;
+    v_stock_anterior INT := 0;
+    v_stock_resultante INT := 0;
     v_rol_usuario INT;
     v_monto_inicial DECIMAL(10,2);
 BEGIN
@@ -81,6 +83,13 @@ BEGIN
             RAISE EXCEPTION 'Stock insuficiente para el inventario ID: %', v_inventario_id;
         END IF;
 
+        -- 3.2b Calcular stock total previo del producto en la sucursal para el Kardex
+        SELECT COALESCE(SUM(stock), 0) INTO v_stock_anterior
+        FROM Inventario
+        WHERE producto_id = v_producto_id
+          AND sucursal_id = p_sucursal_id
+          AND marca_baja = false;
+
         -- 3.3 Descontar el stock
         UPDATE Inventario 
         SET stock = stock - v_cantidad,
@@ -88,11 +97,27 @@ BEGIN
             usuario_modificacion = p_usuario_id
         WHERE inventario_id = v_inventario_id;
 
+        v_stock_resultante := GREATEST(0, v_stock_anterior - v_cantidad::INT);
+
         -- 3.4 Registrar el detalle
         INSERT INTO Detalles_Ventas (
             producto_id, venta_id, inventario_id, precio_unitario, cantidad, marca_baja
         ) VALUES (
             v_producto_id, p_nueva_venta_id, v_inventario_id, v_precio_unitario, v_cantidad, false
+        );
+
+        -- 3.5 Registrar egreso en Kardex (historial_inventario: tipo 2 = Egreso)
+        INSERT INTO historial_inventario (
+            sucursal_id, producto_id, tipo_movimiento,
+            stock_anterior, stock_resultante,
+            descripcion, marca_baja, fecha_creacion,
+            usuario_creacion, usuario_autorizacion
+        ) VALUES (
+            p_sucursal_id, v_producto_id, 2,
+            v_stock_anterior, v_stock_resultante,
+            'Venta #' || p_nueva_venta_id,
+            false, CURRENT_TIMESTAMP,
+            p_usuario_id, NULL
         );
     END LOOP;
 END;

@@ -21,6 +21,11 @@ public interface InventarioRepository extends JpaRepository<Inventario, Integer>
 
     List<Inventario> findByProductoIdAndMarcaBajaFalse(Integer productoId);
 
+    @Query("SELECT COALESCE(SUM(i.stock), 0) FROM Inventario i WHERE i.productoId = :productoId AND i.sucursalId = :sucursalId AND i.marcaBaja = false")
+    Integer sumarStockActivoPorProductoYSucursal(
+            @org.springframework.data.repository.query.Param("productoId") Integer productoId,
+            @org.springframework.data.repository.query.Param("sucursalId") Integer sucursalId);
+
     @Query(value = "SELECT * FROM spInventarioKpiResumen(:sucursalId)", nativeQuery = true)
     InventarioKpiProjection obtenerKpiResumen(@org.springframework.data.repository.query.Param("sucursalId") Integer sucursalId);
 

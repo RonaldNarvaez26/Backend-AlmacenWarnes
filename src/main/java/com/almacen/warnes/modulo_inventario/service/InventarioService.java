@@ -9,6 +9,7 @@ import com.almacen.warnes.modulo_conceptos.dto.ConceptoDTO;
 import com.almacen.warnes.modulo_conceptos.dto.CrearConceptoDTO;
 import com.almacen.warnes.modulo_conceptos.dto.ModificarConceptoDTO;
 import com.almacen.warnes.modulo_conceptos.service.ConceptoService;
+import com.almacen.warnes.modulo_inventario.entity.HistorialInventario;
 import com.almacen.warnes.modulo_inventario.entity.Inventario;
 import com.almacen.warnes.modulo_inventario.entity.InventarioPendiente;
 import com.almacen.warnes.modulo_inventario.entity.Lote;
@@ -442,7 +443,7 @@ public class InventarioService {
 
     @Transactional
     public void actualizarDescuentoLote(Integer inventarioId, ActualizarDescuentoRequestDTO dto) {
-        Inventario inventario = inventarioRepository.findByInventarioIdAndSucursalIdAndMarcaBajaFalse(inventarioId, 1)
+        Inventario inventario = inventarioRepository.findByInventarioIdAndMarcaBajaFalse(inventarioId)
                 .orElseThrow(() -> new IllegalArgumentException("Lote de inventario no encontrado o dado de baja con id: " + inventarioId));
 
         inventario.setEnDescuento(dto.getEnDescuento());
@@ -477,12 +478,44 @@ public class InventarioService {
 
     @Transactional
     public void eliminarLogicoLoteInventario(Integer inventarioId) {
-        Inventario inventario = inventarioRepository.findByInventarioIdAndSucursalIdAndMarcaBajaFalse(inventarioId, 1)
+        eliminarLogicoLoteInventario(inventarioId, 1);
+    }
+
+    @Transactional
+    public void eliminarLogicoLoteInventario(Integer inventarioId, Integer usuarioModificacion) {
+        Inventario inventario = inventarioRepository.findByInventarioIdAndMarcaBajaFalse(inventarioId)
                 .orElseThrow(() -> new IllegalArgumentException("Lote de inventario no encontrado o ya dado de baja con id: " + inventarioId));
+
+        int uid = usuarioModificacion != null ? usuarioModificacion : 1;
+        int sucursalId = inventario.getSucursalId() != null ? inventario.getSucursalId() : 1;
+        Integer stockPrevObj = inventarioRepository.sumarStockActivoPorProductoYSucursal(inventario.getProductoId(), sucursalId);
+        int stockAnterior = stockPrevObj != null ? stockPrevObj : 0;
+        int stockRetirado = inventario.getStock() != null ? inventario.getStock() : 0;
+        int stockResultante = Math.max(0, stockAnterior - stockRetirado);
 
         inventario.setMarcaBaja(true);
         inventario.setStock(0);
+        inventario.setFechaModificacion(LocalDateTime.now());
+        inventario.setUsuarioModificacion(uid);
         inventarioRepository.save(inventario);
+
+        Lote lote = inventario.getLoteId() != null ? loteRepository.findById(inventario.getLoteId()).orElse(null) : null;
+        String descLote = (lote != null && lote.getDescripcion() != null && !lote.getDescripcion().isBlank())
+                ? lote.getDescripcion()
+                : "Lote #" + inventario.getLoteId();
+
+        historialInventarioRepository.save(HistorialInventario.builder()
+                .sucursalId(sucursalId)
+                .productoId(inventario.getProductoId())
+                .tipoMovimiento(3) // 3 = Ajuste
+                .stockAnterior(stockAnterior)
+                .stockResultante(stockResultante)
+                .descripcion("Baja de lote - " + descLote)
+                .marcaBaja(false)
+                .fechaCreacion(LocalDateTime.now())
+                .usuarioCreacion(uid)
+                .usuarioAutorizacion(uid)
+                .build());
     }
 
     @Transactional
@@ -500,11 +533,16 @@ public class InventarioService {
         Inventario inventario = inventarioRepository.findById(inventarioId)
                 .orElseThrow(() -> new IllegalArgumentException("Registro de inventario no encontrado con id: " + inventarioId));
 
+        int uid = usuarioModificacion != null ? usuarioModificacion : 1;
+        int sucursalId = inventario.getSucursalId() != null ? inventario.getSucursalId() : 1;
+        Integer stockPrevObj = inventarioRepository.sumarStockActivoPorProductoYSucursal(inventario.getProductoId(), sucursalId);
+        int stockAnterior = stockPrevObj != null ? stockPrevObj : 0;
+
         inventario.setMarcaBaja(false);
         inventario.setFechaModificacion(LocalDateTime.now());
-        inventario.setUsuarioModificacion(usuarioModificacion != null ? usuarioModificacion : 1);
+        inventario.setUsuarioModificacion(uid);
 
-        Lote lote = loteRepository.findById(inventario.getLoteId()).orElse(null);
+        Lote lote = inventario.getLoteId() != null ? loteRepository.findById(inventario.getLoteId()).orElse(null) : null;
         if (lote != null) {
             lote.setMarcaBaja(false);
             loteRepository.save(lote);
@@ -516,6 +554,25 @@ public class InventarioService {
         }
 
         inventarioRepository.save(inventario);
+
+        int stockRestaurado = inventario.getStock() != null ? inventario.getStock() : 0;
+        int stockResultante = stockAnterior + stockRestaurado;
+        String descLote = (lote != null && lote.getDescripcion() != null && !lote.getDescripcion().isBlank())
+                ? lote.getDescripcion()
+                : "Lote #" + inventario.getLoteId();
+
+        historialInventarioRepository.save(HistorialInventario.builder()
+                .sucursalId(sucursalId)
+                .productoId(inventario.getProductoId())
+                .tipoMovimiento(3) // 3 = Ajuste
+                .stockAnterior(stockAnterior)
+                .stockResultante(stockResultante)
+                .descripcion("Reactivación de lote - " + descLote)
+                .marcaBaja(false)
+                .fechaCreacion(LocalDateTime.now())
+                .usuarioCreacion(uid)
+                .usuarioAutorizacion(uid)
+                .build());
     }
 
     @Transactional

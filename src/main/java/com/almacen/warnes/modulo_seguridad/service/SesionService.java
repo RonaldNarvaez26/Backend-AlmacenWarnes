@@ -8,8 +8,11 @@ import com.almacen.warnes.modulo_seguridad.model.Usuario;
 import com.almacen.warnes.modulo_seguridad.repository.SesionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -25,6 +28,7 @@ public class SesionService {
 
     private final SesionRepository sesionRepository;
     private final ReporteRepository reporteRepository;
+    private final SimpMessagingTemplate messagingTemplate;
 
     @Transactional
     public Integer abrirSesion(Integer usuarioId) {
@@ -86,7 +90,46 @@ public class SesionService {
 
         log.info("Asignando monto inicial Bs. {} a sesionId={} por usuarioId={} (rol={})",
                 montoInicial, sesionId, autorizador.getUsuarioId(), autorizador.getRolId());
-        return sesionRepository.asignarMontoInicial(sesionId, montoInicial, autorizador.getUsuarioId());
+        Integer resultado = sesionRepository.asignarMontoInicial(sesionId, montoInicial, autorizador.getUsuarioId());
+
+        Integer usuarioCajeroId = info.get("usuario_id") != null ? ((Number) info.get("usuario_id")).intValue() : null;
+        if (usuarioCajeroId != null) {
+            notificarAperturaCajaPostCommit(usuarioCajeroId, sesionId, montoInicial, autorizador.getUsuario());
+        }
+        return resultado;
+    }
+
+    private void notificarAperturaCajaPostCommit(Integer usuarioCajeroId, Integer sesionId,
+                                                 BigDecimal montoInicial, String autorizadoPor) {
+        Runnable enviarEvento = () -> {
+            try {
+                Map<String, Object> payload = Map.of(
+                        "tipoEvento", "MONTO_INICIAL_ASIGNADO",
+                        "sesionId", sesionId,
+                        "usuarioId", usuarioCajeroId,
+                        "montoInicial", montoInicial,
+                        "autorizadoPor", autorizadoPor != null ? autorizadoPor : ""
+                );
+                String destino = "/topic/sesion/" + usuarioCajeroId + "/caja";
+                messagingTemplate.convertAndSend(destino, (Object) payload);
+                log.info("Evento STOMP {} enviado a {} (montoInicial={})",
+                        payload.get("tipoEvento"), destino, montoInicial);
+            } catch (Exception e) {
+                log.warn("No se pudo enviar notificación WebSocket de apertura de caja para usuarioId={}: {}",
+                        usuarioCajeroId, e.getMessage());
+            }
+        };
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    enviarEvento.run();
+                }
+            });
+        } else {
+            enviarEvento.run();
+        }
     }
 
     public Optional<SesionDTO> obtenerSesionActiva(Integer usuarioId) {

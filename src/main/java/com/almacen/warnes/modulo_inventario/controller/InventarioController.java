@@ -405,9 +405,16 @@ public class InventarioController {
         })
         @DeleteMapping("/lotes/{inventarioId}")
         public ResponseEntity<Map<String, Object>> eliminarLote(
-                        @Parameter(description = "Identificador del inventario", example = "1", required = true) @PathVariable Integer inventarioId) {
-                log.info("Dando de baja lógica a lote de inventario ID: {}", inventarioId);
-                inventarioService.eliminarLogicoLoteInventario(inventarioId);
+                        @Parameter(description = "Identificador del inventario", example = "1", required = true) @PathVariable Integer inventarioId,
+                        @RequestParam(name = "usuarioModificacion", required = false) Integer usuarioModificacion,
+                        @RequestHeader(name = "Authorization", required = false) String authHeader) {
+                Integer uid = usuarioModificacion != null
+                                ? usuarioModificacion
+                                : securityContextHelper.obtenerUsuarioSesion(null, authHeader)
+                                                .map(com.almacen.warnes.modulo_seguridad.model.Usuario::getUsuarioId)
+                                                .orElse(1);
+                log.info("Dando de baja lógica a lote de inventario ID: {} por usuario ID: {}", inventarioId, uid);
+                inventarioService.eliminarLogicoLoteInventario(inventarioId, uid);
                 log.info("Lote de inventario ID: {} dado de baja lógica exitosamente", inventarioId);
                 Map<String, Object> response = new LinkedHashMap<>();
                 response.put("mensaje", "Lote de inventario dado de baja exitosamente");
@@ -419,11 +426,15 @@ public class InventarioController {
         @PutMapping("/lotes/{inventarioId}/reactivar")
         public ResponseEntity<Map<String, Object>> reactivarLote(
                         @Parameter(description = "Identificador del registro de inventario a reactivar", example = "1", required = true) @PathVariable Integer inventarioId,
-                        @RequestParam(name = "usuarioModificacion", required = false) Integer usuarioModificacion) {
-                log.info("Reactivando lote de inventario ID: {} por usuario ID: {}", inventarioId,
-                                usuarioModificacion != null ? usuarioModificacion : 1);
-                inventarioService.reactivarLoteInventario(inventarioId,
-                                usuarioModificacion != null ? usuarioModificacion : 1);
+                        @RequestParam(name = "usuarioModificacion", required = false) Integer usuarioModificacion,
+                        @RequestHeader(name = "Authorization", required = false) String authHeader) {
+                Integer uid = usuarioModificacion != null
+                                ? usuarioModificacion
+                                : securityContextHelper.obtenerUsuarioSesion(null, authHeader)
+                                                .map(com.almacen.warnes.modulo_seguridad.model.Usuario::getUsuarioId)
+                                                .orElse(1);
+                log.info("Reactivando lote de inventario ID: {} por usuario ID: {}", inventarioId, uid);
+                inventarioService.reactivarLoteInventario(inventarioId, uid);
                 log.info("Lote de inventario ID: {} reactivado exitosamente", inventarioId);
                 Map<String, Object> response = new LinkedHashMap<>();
                 response.put("mensaje", "Lote de inventario reactivado exitosamente");
