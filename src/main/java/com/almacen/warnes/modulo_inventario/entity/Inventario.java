@@ -36,7 +36,7 @@ public class Inventario {
     @Builder.Default
     private Boolean enDescuento = false;
 
-    @Column(name = "precio_descuento", precision = 8, scale = 2)
+    @Column(name = "precio_descuento", precision = 14, scale = 2)
     private BigDecimal precioDescuento;
 
     @Column(name = "marca_baja", nullable = false)

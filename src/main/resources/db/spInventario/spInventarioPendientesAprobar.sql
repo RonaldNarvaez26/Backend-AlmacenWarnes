@@ -3,7 +3,7 @@ CREATE OR REPLACE PROCEDURE spInventarioPendientesAprobar(
     p_usuario_revision INT,
     p_proveedor_id INT DEFAULT NULL,
     p_descripcion_lote VARCHAR(100) DEFAULT NULL,
-    p_precio_lote DECIMAL(8,2) DEFAULT NULL,
+    p_precio_lote NUMERIC(14,2) DEFAULT NULL,
     p_fecha_vencimiento DATE DEFAULT NULL
 )
 LANGUAGE plpgsql AS $$
@@ -14,11 +14,11 @@ DECLARE
     v_codigo_barras VARCHAR(100);
     v_codigo_interno VARCHAR(10);
     v_stock_ingresado INT;
-    v_precio_compra DECIMAL(8,2);
-    v_precio_venta DECIMAL(8,2);
+    v_precio_compra NUMERIC(14,2);
+    v_precio_venta NUMERIC(14,2);
     v_proveedor_id INT;
     v_descripcion_lote VARCHAR(100);
-    v_precio_lote DECIMAL(8,2);
+    v_precio_lote NUMERIC(14,2);
     v_fecha_vencimiento DATE;
     v_sucursal_id INT;
     v_nuevo_lote_id INT;

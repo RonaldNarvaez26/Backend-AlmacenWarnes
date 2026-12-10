@@ -494,7 +494,8 @@ public class InventarioService {
         int stockResultante = Math.max(0, stockAnterior - stockRetirado);
 
         inventario.setMarcaBaja(true);
-        inventario.setStock(0);
+        // Se conserva inventario.stock intacto para que al reactivar el lote
+        // se restaure exactamente el stock remanente que tenía antes de la baja.
         inventario.setFechaModificacion(LocalDateTime.now());
         inventario.setUsuarioModificacion(uid);
         inventarioRepository.save(inventario);
@@ -546,11 +547,10 @@ public class InventarioService {
         if (lote != null) {
             lote.setMarcaBaja(false);
             loteRepository.save(lote);
-            if (inventario.getStock() == null || inventario.getStock() <= 0) {
-                inventario.setStock(lote.getCantidad() != null && lote.getCantidad() > 0 ? lote.getCantidad() : 1);
-            }
-        } else if (inventario.getStock() == null || inventario.getStock() <= 0) {
-            inventario.setStock(1);
+        }
+        // Mantener exactamente el stock remanente que tenía el lote antes de darse de baja
+        if (inventario.getStock() == null || inventario.getStock() < 0) {
+            inventario.setStock(0);
         }
 
         inventarioRepository.save(inventario);

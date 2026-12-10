@@ -132,36 +132,4 @@ public class LibroMayorService {
         Integer sucursalId = resolverSucursalAutorizada(sucursalIdParam, usuario);
         return libroMayorRepository.obtenerFiltrosOpciones(sucursalId);
     }
-
-    /**
-     * Registra un movimiento extra-venta.
-     */
-    public Map<String, Object> registrarMovimientoExtra(
-            MovimientoExtraVentaRequestDTO dto,
-            Usuario usuario
-    ) {
-        Integer sucursalId = resolverSucursalAutorizada(dto.getSucursalId(), usuario);
-        if (sucursalId == null || sucursalId <= 0) {
-            throw new IllegalArgumentException("Debe seleccionar una sucursal válida para registrar el movimiento.");
-        }
-        dto.setSucursalId(sucursalId);
-
-        log.info("Registrando movimiento extra-venta: sucursal={}, tipo={}, monto={}, usuario={}",
-                dto.getSucursalId(), dto.getTipoMovimiento(), dto.getMonto(), usuario.getUsuarioId());
-
-        return libroMayorRepository.registrarMovimientoExtra(dto, usuario.getUsuarioId());
-    }
-
-    /**
-     * Da de baja lógica a un movimiento o anula una venta.
-     */
-    public Map<String, Object> anularMovimiento(
-            String origen,
-            Integer id,
-            String motivo,
-            Usuario usuario
-    ) {
-        log.info("Anulando registro en Libro Mayor: origen={}, id={}, usuario={}", origen, id, usuario.getUsuarioId());
-        return libroMayorRepository.anularMovimiento(origen, id, usuario.getUsuarioId(), motivo);
-    }
 }

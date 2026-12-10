@@ -10,9 +10,9 @@ CREATE OR REPLACE PROCEDURE spInventarioIngresoDirectoSupervisor(
     p_proveedor_id INT,
     p_descripcion_lote VARCHAR(100), 
     p_stock_ingresado INT, 
-    p_precio_lote DECIMAL(8,2),
-    p_precio_compra DECIMAL(8,2), 
-    p_precio_venta DECIMAL(8,2), 
+    p_precio_lote NUMERIC(14,2),
+    p_precio_compra NUMERIC(14,2), 
+    p_precio_venta NUMERIC(14,2), 
     p_fecha_vencimiento DATE,
     p_usuario_creacion INT,
     p_sucursal_id INT DEFAULT 1

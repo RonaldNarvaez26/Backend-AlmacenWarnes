@@ -97,8 +97,7 @@ INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, f
 (17, 4, 2, 'QR',              FALSE, CURRENT_TIMESTAMP, 1),
 (18, 4, 3, 'Tarjeta',         FALSE, CURRENT_TIMESTAMP, 1),
 (19, 4, 4, 'Mixto',           FALSE, CURRENT_TIMESTAMP, 1),
-(57, 4, 5, 'Transferencia Bancaria', FALSE, CURRENT_TIMESTAMP, 1),
-(58, 4, 6, 'Otros',                 FALSE, CURRENT_TIMESTAMP, 1),
+(57, 4, 5, 'Otro',            FALSE, CURRENT_TIMESTAMP, 1),
 
 -- Grupo 5: Estado de las Ventas
 (20, 5, 0, 'Estado de las Ventas', FALSE, CURRENT_TIMESTAMP, 1),

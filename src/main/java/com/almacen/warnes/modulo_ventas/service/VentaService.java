@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -112,6 +113,31 @@ public class VentaService {
             }
         }
 
+        if (dto.getPrecioTotal() == null || dto.getPrecioTotal().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "El precio total de la venta debe ser mayor a 0.");
+        }
+        if ((dto.getCobroEfectivo() != null && dto.getCobroEfectivo().compareTo(BigDecimal.ZERO) < 0)
+                || (dto.getCobroQr() != null && dto.getCobroQr().compareTo(BigDecimal.ZERO) < 0)
+                || (dto.getCobroTarjeta() != null && dto.getCobroTarjeta().compareTo(BigDecimal.ZERO) < 0)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Los montos cobrados en Efectivo, QR y Tarjeta deben ser mayores o iguales a 0.");
+        }
+        if (dto.getDetalles() == null || dto.getDetalles().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La venta debe incluir al menos un producto.");
+        }
+        for (DetalleVentaDTO d : dto.getDetalles()) {
+            if (d.getCantidad() == null || d.getCantidad().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "La cantidad de cada producto vendido debe ser mayor a 0.");
+            }
+            if (d.getPrecioUnitario() == null || d.getPrecioUnitario().compareTo(BigDecimal.ZERO) < 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "El precio unitario de cada producto debe ser mayor o igual a 0.");
+            }
+        }
+
         // Serializar detalles a JSON con las claves snake_case exactas requeridas por
         // sp_ventas_registrar:
         // [{"inventario_id": 1, "producto_id": 2, "cantidad": 1, "precio_unitario":
@@ -174,7 +200,15 @@ public class VentaService {
         String cajeroNombre = "Cajero #" + dto.getUsuarioId();
         String sucursalNombre = "Sucursal #" + dto.getSucursalId();
 
-        return ventaMapper.toResponseDTO(venta, detalles, cajeroNombre, sucursalNombre, clienteDTO);
+        VentaResponseDTO resp = ventaMapper.toResponseDTO(venta, detalles, cajeroNombre, sucursalNombre, clienteDTO);
+        if (venta.getAnuladoPor() != null) {
+            usuarioRepository.findById(venta.getAnuladoPor()).ifPresent(u -> {
+                String nom = ((u.getNombres() != null ? u.getNombres() : "") + " " +
+                        (u.getApellidos() != null ? u.getApellidos() : "")).trim();
+                resp.setAnuladoPorNombre(!nom.isEmpty() ? nom : u.getUsuario());
+            });
+        }
+        return resp;
     }
 
     // =========================================================================
@@ -188,8 +222,14 @@ public class VentaService {
      */
     @Transactional
     public void anularVenta(AnularVentaDTO dto) {
-        log.warn("ANULACIÓN de venta #{} solicitada por usuario={}",
-                dto.getVentaId(), dto.getUsuarioAnulacion());
+        String motivoLimpio = dto.getMotivoAnulacion() != null ? dto.getMotivoAnulacion().trim() : "";
+        if (motivoLimpio.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Debe ingresar un motivo obligatorio para anular la venta.");
+        }
+
+        log.warn("ANULACIÓN de venta #{} solicitada por usuario={} | motivo='{}'",
+                dto.getVentaId(), dto.getUsuarioAnulacion(), motivoLimpio);
 
         // Obtener detalles e inventario_ids antes de anular para la notificación
         // WebSocket
@@ -202,7 +242,7 @@ public class VentaService {
         Integer sucursalId = venta != null ? venta.getSucursalId() : 1;
 
         try {
-            ventaRepository.anularVenta(dto.getVentaId(), dto.getUsuarioAnulacion());
+            ventaRepository.anularVenta(dto.getVentaId(), dto.getUsuarioAnulacion(), motivoLimpio);
         } catch (Exception e) {
             log.error("Error en sp_ventas_anular venta #{}: {}", dto.getVentaId(), e.getMessage(), e);
             String rawMsg = e.getCause() != null ? e.getCause().getMessage() : e.getMessage();
@@ -299,7 +339,15 @@ public class VentaService {
         String cajeroNombre = "Cajero #" + venta.getUsuarioCreacion();
         String sucursalNombre = "Sucursal #" + venta.getSucursalId();
 
-        return ventaMapper.toResponseDTO(venta, detalles, cajeroNombre, sucursalNombre, clienteDTO);
+        VentaResponseDTO resp = ventaMapper.toResponseDTO(venta, detalles, cajeroNombre, sucursalNombre, clienteDTO);
+        if (venta.getAnuladoPor() != null) {
+            usuarioRepository.findById(venta.getAnuladoPor()).ifPresent(u -> {
+                String nom = ((u.getNombres() != null ? u.getNombres() : "") + " " +
+                        (u.getApellidos() != null ? u.getApellidos() : "")).trim();
+                resp.setAnuladoPorNombre(!nom.isEmpty() ? nom : u.getUsuario());
+            });
+        }
+        return resp;
     }
 
     public VentaResponseDTO obtenerVenta(Integer ventaId) {

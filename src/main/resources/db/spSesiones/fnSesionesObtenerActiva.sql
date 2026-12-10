@@ -12,7 +12,7 @@ RETURNS TABLE (
     usuario_id INT,
     hora_sesion_abierta TIMESTAMP,
     minutos_transcurridos INT,
-    monto_inicial DECIMAL(10,2),
+    monto_inicial NUMERIC(14,2),
     caja_habilitada BOOLEAN,
     conteo_ventas INT
 )

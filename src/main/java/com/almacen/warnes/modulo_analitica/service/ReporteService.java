@@ -75,47 +75,22 @@ public class ReporteService {
             throw new IllegalArgumentException("El monto final en efectivo declarado debe ser mayor o igual a 0.00.");
         }
 
-        Set<Integer> tiposPermitidos = Set.of(1, 2, 3, 5);
-        BigDecimal entradasArqueoEfectivo = BigDecimal.ZERO;
-        if (dto.getEntradas() != null) {
-            for (PartidaArqueoDTO e : dto.getEntradas()) {
-                if (e.getTipo() == null || !tiposPermitidos.contains(e.getTipo())) {
-                    throw new IllegalArgumentException(
-                            "Tipo de entrada no permitido en arqueo. Solo se admite Efectivo, QR, Tarjeta u Otro."
-                    );
-                }
-                boolean esFilaSistema = Boolean.TRUE.equals(e.getEsSistema())
-                        || (e.getDescripcion() != null && (
-                                e.getDescripcion().equalsIgnoreCase("Ventas en Efectivo (Sistema)")
-                                        || e.getDescripcion().equalsIgnoreCase("Ventas por QR (Digital)")
-                                        || e.getDescripcion().equalsIgnoreCase("Ventas con Tarjeta (POS)")
-                        ));
-                if (!esFilaSistema && e.getTipo() == 1 && e.getMonto() != null) {
-                    entradasArqueoEfectivo = entradasArqueoEfectivo.add(e.getMonto());
-                }
-            }
-        }
-
-        BigDecimal salidasArqueoEfectivo = BigDecimal.ZERO;
-        if (dto.getSalidas() != null) {
-            for (PartidaArqueoDTO s : dto.getSalidas()) {
-                if (s.getTipo() == null || !tiposPermitidos.contains(s.getTipo())) {
-                    throw new IllegalArgumentException(
-                            "Tipo de salida no permitido en arqueo. Solo se admite Efectivo, QR, Tarjeta u Otro."
-                    );
-                }
-                if (s.getTipo() == 1 && s.getMonto() != null) {
-                    salidasArqueoEfectivo = salidasArqueoEfectivo.add(s.getMonto());
-                }
-            }
-        }
-
+        // El arqueo de turno NO permite agregar entradas ni salidas manuales libres:
+        // las entradas provienen únicamente de las ventas del sistema y los movimientos auditados de caja.
         BigDecimal montoInicial = resumenPrevio
                 .map(ArqueoResumenTurnoDTO::getMontoInicial)
                 .orElse(dto.getMontoBase() != null ? dto.getMontoBase() : BigDecimal.ZERO)
                 .setScale(2, RoundingMode.HALF_UP);
         BigDecimal ventasEfectivo = resumenPrevio
                 .map(ArqueoResumenTurnoDTO::getTotalVentasEfectivo)
+                .orElse(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal ventasQr = resumenPrevio
+                .map(ArqueoResumenTurnoDTO::getTotalVentasQr)
+                .orElse(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal ventasTarjeta = resumenPrevio
+                .map(ArqueoResumenTurnoDTO::getTotalVentasTarjeta)
                 .orElse(BigDecimal.ZERO)
                 .setScale(2, RoundingMode.HALF_UP);
         BigDecimal movEntradasEfectivo = resumenPrevio
@@ -127,42 +102,54 @@ public class ReporteService {
                 .orElse(BigDecimal.ZERO)
                 .setScale(2, RoundingMode.HALF_UP);
 
-        BigDecimal entradasEfArqueoExacto = entradasArqueoEfectivo.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal salidasEfArqueoExacto = salidasArqueoEfectivo.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal entradasEfArqueoExacto = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal salidasEfArqueoExacto = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         BigDecimal montoFinalExacto = dto.getMontoFinal().setScale(2, RoundingMode.HALF_UP);
 
         BigDecimal efectivoEsperado = montoInicial
                 .add(ventasEfectivo)
                 .add(movEntradasEfectivo)
-                .add(entradasEfArqueoExacto)
                 .subtract(movSalidasEfectivo)
-                .subtract(salidasEfArqueoExacto)
                 .setScale(2, RoundingMode.HALF_UP);
         BigDecimal diferencia = montoFinalExacto.subtract(efectivoEsperado).setScale(2, RoundingMode.HALF_UP);
 
-        // 2. Serializar entradas a JSON con el formato requerido por el SP: [{"tipo_entrada": x, "monto": y, "descripcion": z}]
+        // 2. Construir entradas exclusivamente con las ventas reales del turno (solo lectura)
         List<Map<String, Object>> entradasList = new ArrayList<>();
-        if (dto.getEntradas() != null) {
-            for (PartidaArqueoDTO e : dto.getEntradas()) {
-                Map<String, Object> map = new HashMap<>();
-                map.put("tipo_entrada", e.getTipo());
-                map.put("monto", e.getMonto());
-                map.put("descripcion", e.getDescripcion());
-                entradasList.add(map);
-            }
+        if (ventasEfectivo.compareTo(BigDecimal.ZERO) > 0) {
+            Map<String, Object> map = new HashMap<>();
+            map.put("tipo_entrada", 1);
+            map.put("monto", ventasEfectivo);
+            map.put("descripcion", "Ventas en Efectivo (Sistema)");
+            entradasList.add(map);
+        }
+        if (ventasQr.compareTo(BigDecimal.ZERO) > 0) {
+            Map<String, Object> map = new HashMap<>();
+            map.put("tipo_entrada", 2);
+            map.put("monto", ventasQr);
+            map.put("descripcion", "Ventas por QR (Digital)");
+            entradasList.add(map);
+        }
+        if (ventasTarjeta.compareTo(BigDecimal.ZERO) > 0) {
+            Map<String, Object> map = new HashMap<>();
+            map.put("tipo_entrada", 3);
+            map.put("monto", ventasTarjeta);
+            map.put("descripcion", "Ventas con Tarjeta (POS)");
+            entradasList.add(map);
         }
 
-        // 3. Serializar salidas a JSON con el formato requerido por el SP: [{"tipo_salida": x, "monto": y, "descripcion": z}]
+        // 3. Sin salidas libres en arqueo; las salidas del turno se sellan automáticamente desde Movimientos de Caja
         List<Map<String, Object>> salidasList = new ArrayList<>();
-        if (dto.getSalidas() != null) {
-            for (PartidaArqueoDTO s : dto.getSalidas()) {
-                Map<String, Object> map = new HashMap<>();
-                map.put("tipo_salida", s.getTipo());
-                map.put("monto", s.getMonto());
-                map.put("descripcion", s.getDescripcion());
-                salidasList.add(map);
-            }
-        }
+
+        BigDecimal movEntradasTotal = resumenPrevio
+                .map(ArqueoResumenTurnoDTO::getTotalMovimientosEntrada)
+                .orElse(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal movSalidasTotal = resumenPrevio
+                .map(ArqueoResumenTurnoDTO::getTotalMovimientosSalida)
+                .orElse(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal ventasTotal = ventasEfectivo.add(ventasQr).add(ventasTarjeta).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal balanceNeto = ventasTotal.add(movEntradasTotal).subtract(movSalidasTotal).setScale(2, RoundingMode.HALF_UP);
 
         Object snapshotObj = dto.getDatosSnapshot();
         if (snapshotObj instanceof Map<?, ?>) {
@@ -175,11 +162,17 @@ public class ReporteService {
                 totalesMap.putAll(existingTotales);
             }
             totalesMap.put("montoInicial", montoInicial);
-            totalesMap.put("entradasArqueoEfectivo", entradasEfArqueoExacto);
-            totalesMap.put("salidasArqueoEfectivo", salidasEfArqueoExacto);
+            totalesMap.put("ventasEfectivo", ventasEfectivo);
+            totalesMap.put("ventasTotal", ventasTotal);
+            totalesMap.put("movEntradasTotal", movEntradasTotal);
+            totalesMap.put("movSalidasTotal", movSalidasTotal);
+            totalesMap.put("movEntradasEfectivo", movEntradasEfectivo);
+            totalesMap.put("movSalidasEfectivo", movSalidasEfectivo);
             totalesMap.put("efectivoEsperado", efectivoEsperado);
             totalesMap.put("montoFinal", montoFinalExacto);
             totalesMap.put("diferencia", diferencia);
+            totalesMap.put("utilidad", balanceNeto);
+            totalesMap.put("balanceNeto", balanceNeto);
             snapshotMap.put("totalesArqueo", totalesMap);
             snapshotObj = snapshotMap;
         }
@@ -232,19 +225,22 @@ public class ReporteService {
             LocalDate fechaDesde,
             LocalDate fechaHasta,
             Integer usuarioIdParam,
+            String estadoParam,
             Usuario usuarioAutenticado
     ) {
         Integer sucursalEfectiva = sucursalIdParam;
         Integer usuarioEfectivo = usuarioIdParam;
+        String estadoEfectivo = (estadoParam != null && !estadoParam.isBlank()) ? estadoParam.trim().toUpperCase() : "ACTIVOS";
 
         if (usuarioAutenticado != null) {
             if (usuarioAutenticado.getRolId() == 2) {
                 // Supervisor: restringido a su sucursal
                 sucursalEfectiva = usuarioAutenticado.getSucursalId();
             } else if (usuarioAutenticado.getRolId() == 1) {
-                // Cajero: solo puede ver sus propios reportes de su sucursal
+                // Cajero: solo puede ver sus propios reportes activos de su sucursal
                 sucursalEfectiva = usuarioAutenticado.getSucursalId();
                 usuarioEfectivo = usuarioAutenticado.getUsuarioId();
+                estadoEfectivo = "ACTIVOS";
             }
         }
 
@@ -253,8 +249,34 @@ public class ReporteService {
                 periodo,
                 fechaDesde,
                 fechaHasta,
-                usuarioEfectivo
+                usuarioEfectivo,
+                estadoEfectivo
         );
+    }
+
+    /**
+     * Realiza la baja lógica de un reporte (solo Propietario o Supervisor).
+     */
+    @Transactional
+    public void eliminarReporte(Integer reporteId, Usuario usuarioAutenticado) {
+        if (usuarioAutenticado == null || usuarioAutenticado.getRolId() == null) {
+            throw new SecurityException("Debe iniciar sesión para dar de baja un reporte.");
+        }
+        int rol = usuarioAutenticado.getRolId();
+        if (rol != 2 && rol != 3) {
+            throw new SecurityException("Solo un Supervisor o Propietario puede dar de baja un reporte.");
+        }
+
+        ReporteDetalleDTO detalle = reporteRepository.obtenerDetalleReporte(reporteId)
+                .orElseThrow(() -> new IllegalArgumentException("No se encontró el reporte #" + reporteId + "."));
+
+        if (rol == 2 && !Objects.equals(usuarioAutenticado.getSucursalId(), detalle.getSucursalId())) {
+            throw new SecurityException("No tiene permiso para dar de baja reportes de otra sucursal.");
+        }
+
+        log.warn("Baja lógica de reporte #{} solicitada por usuarioId={} (rol={})",
+                reporteId, usuarioAutenticado.getUsuarioId(), rol);
+        reporteRepository.eliminarReporte(reporteId, usuarioAutenticado.getUsuarioId());
     }
 
     /**

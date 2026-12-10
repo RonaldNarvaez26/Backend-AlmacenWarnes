@@ -23,7 +23,7 @@ RETURNS TABLE (
     lotes_activos BIGINT,
     lotes_en_riesgo BIGINT,
     stock_total_acumulado BIGINT,
-    valor_mercaderia NUMERIC(12,2)
+    valor_mercaderia NUMERIC(14,2)
 )
 LANGUAGE plpgsql
 AS $$
@@ -53,7 +53,7 @@ BEGIN
             THEN l.lote_id 
         END)::BIGINT AS lotes_en_riesgo,
         COALESCE(SUM(i.stock), 0)::BIGINT AS stock_total_acumulado,
-        COALESCE(SUM(i.stock * l.costo_unitario), 0)::NUMERIC(12,2) AS valor_mercaderia
+        COALESCE(SUM(i.stock * l.costo_unitario), 0)::NUMERIC(14,2) AS valor_mercaderia
     FROM proveedores p
     LEFT JOIN sucursales s ON s.sucursal_id = p.sucursal_id
     LEFT JOIN lotes l ON l.proveedor_id = p.proveedor_id AND l.marca_baja = FALSE

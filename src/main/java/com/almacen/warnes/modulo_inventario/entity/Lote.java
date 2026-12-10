@@ -29,10 +29,10 @@ public class Lote {
     @Column(name = "cantidad", nullable = false)
     private Integer cantidad;
 
-    @Column(name = "precio_lote", precision = 8, scale = 2, nullable = false)
+    @Column(name = "precio_lote", precision = 14, scale = 2, nullable = false)
     private BigDecimal precioLote;
 
-    @Column(name = "costo_unitario", precision = 8, scale = 2, nullable = false)
+    @Column(name = "costo_unitario", precision = 14, scale = 2, nullable = false)
     private BigDecimal costoUnitario;
 
     @Column(name = "fecha_vencimiento")

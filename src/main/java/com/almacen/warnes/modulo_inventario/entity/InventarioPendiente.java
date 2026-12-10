@@ -39,10 +39,10 @@ public class InventarioPendiente {
     @Column(name = "categoria_id", nullable = false)
     private Integer categoriaId;
 
-    @Column(name = "precio_compra", precision = 8, scale = 2, nullable = false)
+    @Column(name = "precio_compra", precision = 14, scale = 2, nullable = false)
     private BigDecimal precioCompra;
 
-    @Column(name = "precio_venta", precision = 8, scale = 2, nullable = false)
+    @Column(name = "precio_venta", precision = 14, scale = 2, nullable = false)
     private BigDecimal precioVenta;
 
     @Column(name = "stock_ingresado", nullable = false)

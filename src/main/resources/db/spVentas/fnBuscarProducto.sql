@@ -12,10 +12,10 @@ RETURNS TABLE (
     codigo_barras VARCHAR,
     codigo_interno VARCHAR,
     nombre_producto VARCHAR,
-    precio_venta DECIMAL(8,2),
+    precio_venta NUMERIC(14,2),
     stock_disponible INT,
     en_descuento BOOLEAN,
-    precio_descuento DECIMAL(8,2)
+    precio_descuento NUMERIC(14,2)
 ) 
 LANGUAGE plpgsql
 AS $$

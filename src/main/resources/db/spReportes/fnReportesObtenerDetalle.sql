@@ -17,16 +17,17 @@ RETURNS TABLE (
     periodo VARCHAR,
     fecha_inicio TIMESTAMP,
     fecha_fin TIMESTAMP,
-    monto_base DECIMAL(8,2),
-    monto_final DECIMAL(10,2),
-    diferencia_arqueo DECIMAL(10,2),
-    monto_entradas DECIMAL(8,2),
-    monto_salidas DECIMAL(8,2),
-    utilidad DECIMAL(8,2),
+    monto_base NUMERIC(14,2),
+    monto_final NUMERIC(14,2),
+    diferencia_arqueo NUMERIC(14,2),
+    monto_entradas NUMERIC(14,2),
+    monto_salidas NUMERIC(14,2),
+    utilidad NUMERIC(14,2),
     datos_snapshot JSONB,
     usuario_creacion INT,
     nombre_usuario VARCHAR,
     fecha_creacion TIMESTAMP,
+    marca_baja BOOLEAN,
     entradas JSONB,
     salidas JSONB,
     movimientos JSONB
@@ -53,6 +54,7 @@ BEGIN
         r.usuario_creacion,
         (u.nombres || ' ' || u.apellidos)::VARCHAR AS nombre_usuario,
         r.fecha_creacion,
+        r.marca_baja,
 
         COALESCE(
             (SELECT jsonb_agg(
@@ -67,7 +69,7 @@ BEGIN
             FROM Entradas e
             LEFT JOIN Conceptos ce
                    ON e.tipo_entrada = ce.codigo AND ce.grupo_id = 4 AND ce.marca_baja = false
-            WHERE e.reporte_id = r.reporte_id AND e.marca_baja = false),
+            WHERE e.reporte_id = r.reporte_id AND e.marca_baja = r.marca_baja),
             '[]'::JSONB
         ) AS entradas,
 
@@ -84,7 +86,7 @@ BEGIN
             FROM Salidas sa
             LEFT JOIN Conceptos cs
                    ON sa.tipo_salida = cs.codigo AND cs.grupo_id = 4 AND cs.marca_baja = false
-            WHERE sa.reporte_id = r.reporte_id AND sa.marca_baja = false),
+            WHERE sa.reporte_id = r.reporte_id AND sa.marca_baja = r.marca_baja),
             '[]'::JSONB
         ) AS salidas,
 
@@ -111,7 +113,6 @@ BEGIN
     FROM Reportes r
     INNER JOIN Sucursales s ON r.sucursal_id = s.sucursal_id
     INNER JOIN Usuarios u   ON r.usuario_creacion = u.usuario_id
-    WHERE r.reporte_id = p_reporte_id
-      AND r.marca_baja = false;
+    WHERE r.reporte_id = p_reporte_id;
 END;
 $$;

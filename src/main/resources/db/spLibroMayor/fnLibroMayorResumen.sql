@@ -16,40 +16,40 @@ CREATE OR REPLACE FUNCTION fn_libro_mayor_resumen(
     p_producto_id INT DEFAULT NULL
 )
 RETURNS TABLE (
-    total_ventas_qr NUMERIC(12,2),
-    total_ventas_efectivo NUMERIC(12,2),
-    total_ventas_tarjeta NUMERIC(12,2),
-    total_ventas NUMERIC(12,2),
-    total_entradas_extra NUMERIC(12,2),
-    total_salidas_extra NUMERIC(12,2),
-    total_entradas NUMERIC(12,2),
-    total_salidas NUMERIC(12,2),
-    total_bajas_monto NUMERIC(12,2),
+    total_ventas_qr NUMERIC(14,2),
+    total_ventas_efectivo NUMERIC(14,2),
+    total_ventas_tarjeta NUMERIC(14,2),
+    total_ventas NUMERIC(14,2),
+    total_entradas_extra NUMERIC(14,2),
+    total_salidas_extra NUMERIC(14,2),
+    total_entradas NUMERIC(14,2),
+    total_salidas NUMERIC(14,2),
+    total_bajas_monto NUMERIC(14,2),
     cantidad_bajas INT,
-    saldo_neto NUMERIC(12,2)
+    saldo_neto NUMERIC(14,2)
 )
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_ventas_qr NUMERIC(12,2) := 0;
-    v_ventas_efectivo NUMERIC(12,2) := 0;
-    v_ventas_tarjeta NUMERIC(12,2) := 0;
-    v_ventas_total NUMERIC(12,2) := 0;
+    v_ventas_qr NUMERIC(14,2) := 0;
+    v_ventas_efectivo NUMERIC(14,2) := 0;
+    v_ventas_tarjeta NUMERIC(14,2) := 0;
+    v_ventas_total NUMERIC(14,2) := 0;
 
-    v_extra_entradas NUMERIC(12,2) := 0;
-    v_extra_salidas NUMERIC(12,2) := 0;
+    v_extra_entradas NUMERIC(14,2) := 0;
+    v_extra_salidas NUMERIC(14,2) := 0;
 
-    v_bajas_ventas_monto NUMERIC(12,2) := 0;
+    v_bajas_ventas_monto NUMERIC(14,2) := 0;
     v_bajas_ventas_cant INT := 0;
 
-    v_bajas_movs_monto NUMERIC(12,2) := 0;
+    v_bajas_movs_monto NUMERIC(14,2) := 0;
     v_bajas_movs_cant INT := 0;
 
-    v_total_entradas NUMERIC(12,2) := 0;
-    v_total_salidas NUMERIC(12,2) := 0;
-    v_total_bajas_monto NUMERIC(12,2) := 0;
+    v_total_entradas NUMERIC(14,2) := 0;
+    v_total_salidas NUMERIC(14,2) := 0;
+    v_total_bajas_monto NUMERIC(14,2) := 0;
     v_cantidad_bajas INT := 0;
-    v_saldo_neto NUMERIC(12,2) := 0;
+    v_saldo_neto NUMERIC(14,2) := 0;
 BEGIN
     -- 1. Ventas Activas (no anuladas ni dadas de baja)
     SELECT

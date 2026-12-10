@@ -42,6 +42,9 @@ public class Venta {
     /** Nullable — usuario_id de quien anuló la venta */
     private Integer anuladoPor;
 
+    /** Nullable — motivo registrado al anular la venta */
+    private String motivoAnulacion;
+
     private Boolean marcaBaja;
     private LocalDateTime fechaCreacion;
     private Integer usuarioCreacion;

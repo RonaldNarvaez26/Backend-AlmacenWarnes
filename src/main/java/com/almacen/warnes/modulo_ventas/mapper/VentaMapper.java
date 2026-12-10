@@ -87,6 +87,23 @@ public class VentaMapper {
         List<DetalleVentaDTO> detallesDTO = detalles.stream().map(this::toDTO).collect(Collectors.toList());
         String reciboHtml = generarReciboHtml(venta, detallesDTO, cajeroNombre, sucursalNombre, cliente);
 
+        String clienteNombre = "Consumidor Final";
+        String clienteNit = "0";
+        if (cliente != null) {
+            if (cliente.getNombreRazonSocial() != null && !cliente.getNombreRazonSocial().isBlank()) {
+                clienteNombre = cliente.getNombreRazonSocial().trim();
+            } else {
+                String full = ((cliente.getNombres() != null ? cliente.getNombres() : "") + " " +
+                        (cliente.getApellidos() != null ? cliente.getApellidos() : "")).trim();
+                if (!full.isEmpty()) {
+                    clienteNombre = full;
+                }
+            }
+            if (cliente.getNit() != null && !cliente.getNit().isBlank()) {
+                clienteNit = cliente.getNit().trim();
+            }
+        }
+
         return VentaResponseDTO.builder()
                 .ventaId(venta.getVentaId())
                 .sucursalId(venta.getSucursalId())
@@ -100,7 +117,10 @@ public class VentaMapper {
                 .montoRecibido(venta.getMontoRecibido())
                 .cambio(venta.getCambio())
                 .clienteId(venta.getClienteId())
+                .clienteNombre(clienteNombre)
+                .clienteNit(clienteNit)
                 .anuladoPor(venta.getAnuladoPor())
+                .motivoAnulacion(venta.getMotivoAnulacion())
                 .fechaCreacion(venta.getFechaCreacion())
                 .cajeroNombre(cajeroNombre)
                 .detalles(detallesDTO)

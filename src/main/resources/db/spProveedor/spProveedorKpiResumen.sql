@@ -7,7 +7,7 @@ RETURNS TABLE (
     proveedores_alertas_vencimiento BIGINT,
     total_productos_abastecidos BIGINT,
     total_lotes_activos BIGINT,
-    valor_total_inventario NUMERIC(12,2)
+    valor_total_inventario NUMERIC(14,2)
 )
 LANGUAGE plpgsql
 AS $$
@@ -57,7 +57,7 @@ BEGIN
            AND i.stock > 0)::BIGINT AS total_lotes_activos,
 
         -- 5. Valor total de mercaderia activa abastecida (stock * costo_unitario)
-        (SELECT COALESCE(SUM(i.stock * l.costo_unitario), 0)::NUMERIC(12,2)
+        (SELECT COALESCE(SUM(i.stock * l.costo_unitario), 0)::NUMERIC(14,2)
          FROM inventario i
          JOIN lotes l ON i.lote_id = l.lote_id
          JOIN proveedores p ON p.proveedor_id = l.proveedor_id
@@ -66,6 +66,6 @@ BEGIN
            AND p.marca_baja = FALSE
            AND (p_sucursal_id IS NULL OR p.sucursal_id = p_sucursal_id)
            AND (p_sucursal_id IS NULL OR i.sucursal_id = p_sucursal_id)
-           AND i.stock > 0)::NUMERIC(12,2) AS valor_total_inventario;
+           AND i.stock > 0)::NUMERIC(14,2) AS valor_total_inventario;
 END;
 $$;

@@ -61,9 +61,25 @@ public class VentaResponseDTO {
     @JsonProperty("clienteId")
     private Integer clienteId;
 
+    @Schema(description = "Nombre o razón social del cliente")
+    @JsonProperty("clienteNombre")
+    private String clienteNombre;
+
+    @Schema(description = "NIT o CI del cliente")
+    @JsonProperty("clienteNit")
+    private String clienteNit;
+
     @Schema(description = "Nullable — ID del usuario que anuló la venta")
     @JsonProperty("anuladoPor")
     private Integer anuladoPor;
+
+    @Schema(description = "Nombre del supervisor/propietario que anuló la venta")
+    @JsonProperty("anuladoPorNombre")
+    private String anuladoPorNombre;
+
+    @Schema(description = "Motivo registrado al anular la venta")
+    @JsonProperty("motivoAnulacion")
+    private String motivoAnulacion;
 
     @JsonProperty("fechaCreacion")
     private LocalDateTime fechaCreacion;

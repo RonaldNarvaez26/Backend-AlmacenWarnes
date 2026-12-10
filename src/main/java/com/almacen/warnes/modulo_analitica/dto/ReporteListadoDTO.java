@@ -30,4 +30,5 @@ public class ReporteListadoDTO {
     private Integer usuarioCreacion;
     private String nombreUsuario;
     private LocalDateTime fechaCreacion;
+    private Boolean marcaBaja;
 }

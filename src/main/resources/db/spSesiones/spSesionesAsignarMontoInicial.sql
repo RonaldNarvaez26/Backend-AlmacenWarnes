@@ -8,7 +8,7 @@ DROP PROCEDURE IF EXISTS sp_sesiones_asignar_monto_inicial(INT, NUMERIC, INT, IN
 
 CREATE OR REPLACE PROCEDURE sp_sesiones_asignar_monto_inicial(
     p_sesion_id INT,
-    p_monto_inicial NUMERIC(10,2),
+    p_monto_inicial NUMERIC(14,2),
     p_supervisor_id INT,
     INOUT p_conteo_ventas INT DEFAULT 0
 )
@@ -18,7 +18,7 @@ DECLARE
     v_usuario_id     INT;
     v_rol_id         INT;
     v_hora_abierta   TIMESTAMP;
-    v_monto_actual   NUMERIC(10,2);
+    v_monto_actual   NUMERIC(14,2);
 BEGIN
     IF p_monto_inicial IS NULL OR p_monto_inicial < 0 THEN
         RAISE EXCEPTION 'El monto inicial debe ser un valor mayor o igual a 0.00.';

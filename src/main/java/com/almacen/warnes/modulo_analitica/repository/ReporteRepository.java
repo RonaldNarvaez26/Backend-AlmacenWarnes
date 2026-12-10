@@ -168,12 +168,15 @@ public class ReporteRepository {
             String periodo,
             LocalDate fechaDesde,
             LocalDate fechaHasta,
-            Integer usuarioId
+            Integer usuarioId,
+            String estado
     ) {
         String sql = "SELECT reporte_id, sucursal_id, codigo_sucursal, nombre_sucursal, periodo, fecha_inicio, fecha_fin, " +
                 "monto_base, monto_final, diferencia_arqueo, monto_entradas, monto_salidas, utilidad, datos_snapshot, usuario_creacion, " +
-                "nombre_usuario, fecha_creacion " +
-                "FROM fn_reportes_listar(CAST(? AS INT), CAST(? AS VARCHAR), CAST(? AS DATE), CAST(? AS DATE), CAST(? AS INT))";
+                "nombre_usuario, fecha_creacion, marca_baja " +
+                "FROM fn_reportes_listar(CAST(? AS INT), CAST(? AS VARCHAR), CAST(? AS DATE), CAST(? AS DATE), CAST(? AS INT), CAST(? AS VARCHAR))";
+
+        String estadoNorm = (estado != null && !estado.isBlank()) ? estado.trim().toUpperCase() : "ACTIVOS";
 
         return jdbcTemplate.query(sql, (rs, rowNum) -> ReporteListadoDTO.builder()
                 .reporteId(rs.getInt("reporte_id"))
@@ -199,12 +202,14 @@ public class ReporteRepository {
                 .fechaCreacion(rs.getTimestamp("fecha_creacion") != null
                         ? rs.getTimestamp("fecha_creacion").toLocalDateTime()
                         : null)
+                .marcaBaja(rs.getBoolean("marca_baja"))
                 .build(),
                 sucursalId,
                 periodo != null && !periodo.isBlank() ? periodo.trim() : null,
                 fechaDesde != null ? Date.valueOf(fechaDesde) : null,
                 fechaHasta != null ? Date.valueOf(fechaHasta) : null,
-                usuarioId
+                usuarioId,
+                estadoNorm
         );
     }
 
@@ -214,7 +219,7 @@ public class ReporteRepository {
     public Optional<ReporteDetalleDTO> obtenerDetalleReporte(Integer reporteId) {
         String sql = "SELECT reporte_id, sucursal_id, codigo_sucursal, nombre_sucursal, periodo, fecha_inicio, fecha_fin, " +
                 "monto_base, monto_final, diferencia_arqueo, monto_entradas, monto_salidas, utilidad, datos_snapshot, usuario_creacion, nombre_usuario, " +
-                "fecha_creacion, entradas, salidas, movimientos " +
+                "fecha_creacion, marca_baja, entradas, salidas, movimientos " +
                 "FROM fn_reportes_obtener_detalle(?)";
 
         List<ReporteDetalleDTO> lista = jdbcTemplate.query(sql, (rs, rowNum) -> ReporteDetalleDTO.builder()
@@ -241,12 +246,20 @@ public class ReporteRepository {
                 .fechaCreacion(rs.getTimestamp("fecha_creacion") != null
                         ? rs.getTimestamp("fecha_creacion").toLocalDateTime()
                         : null)
+                .marcaBaja(rs.getBoolean("marca_baja"))
                 .entradas(parseJsonArray(rs.getString("entradas")))
                 .salidas(parseJsonArray(rs.getString("salidas")))
                 .movimientos(parseJsonArray(rs.getString("movimientos")))
                 .build(), reporteId);
 
         return lista.isEmpty() ? Optional.empty() : Optional.of(lista.get(0));
+    }
+
+    /**
+     * Realiza baja lógica de un reporte mediante sp_reportes_eliminar.
+     */
+    public void eliminarReporte(Integer reporteId, Integer usuarioId) {
+        jdbcTemplate.update("CALL sp_reportes_eliminar(?, ?)", reporteId, usuarioId);
     }
 
     private Object parseJsonArray(String jsonStr) {

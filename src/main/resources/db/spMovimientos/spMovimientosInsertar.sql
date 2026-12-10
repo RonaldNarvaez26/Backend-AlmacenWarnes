@@ -4,7 +4,7 @@
 -- ============================================================================================
 CREATE OR REPLACE PROCEDURE sp_movimientos_insertar(
     p_sucursal_id INT,
-    p_monto DECIMAL(8,2),
+    p_monto NUMERIC(14,2),
     p_tipo_movimiento INT,      -- Grupo 6: 1=Entrada, 2=Salida
     p_metodo_movimiento INT,    -- Grupo 4: 1=Efectivo, 2=QR, 3=Tarjeta, 4=Mixto, 5=Otro
     p_detalle VARCHAR(40),

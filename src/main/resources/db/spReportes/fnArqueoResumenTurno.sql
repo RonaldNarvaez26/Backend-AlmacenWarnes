@@ -11,17 +11,17 @@ RETURNS TABLE (
     sesion_id INT,
     sucursal_id INT,
     hora_inicio_turno TIMESTAMP,
-    monto_inicial NUMERIC(12,2),
+    monto_inicial NUMERIC(14,2),
     caja_habilitada BOOLEAN,
     conteo_ventas INT,
-    total_ventas_efectivo NUMERIC(12,2),
-    total_ventas_qr NUMERIC(12,2),
-    total_ventas_tarjeta NUMERIC(12,2),
-    total_ventas_general NUMERIC(12,2),
-    total_movimientos_entrada NUMERIC(12,2),
-    total_movimientos_salida NUMERIC(12,2),
-    total_movimientos_entrada_efectivo NUMERIC(12,2),
-    total_movimientos_salida_efectivo NUMERIC(12,2),
+    total_ventas_efectivo NUMERIC(14,2),
+    total_ventas_qr NUMERIC(14,2),
+    total_ventas_tarjeta NUMERIC(14,2),
+    total_ventas_general NUMERIC(14,2),
+    total_movimientos_entrada NUMERIC(14,2),
+    total_movimientos_salida NUMERIC(14,2),
+    total_movimientos_entrada_efectivo NUMERIC(14,2),
+    total_movimientos_salida_efectivo NUMERIC(14,2),
     cantidad_movimientos INT,
     requiere_arqueo BOOLEAN,
     movimientos_detalle JSONB,
@@ -36,7 +36,7 @@ BEGIN
             s.sesion_id,
             u.sucursal_id,
             s.hora_sesion_abierta,
-            s.monto_inicial::NUMERIC(12,2) AS monto_inicial
+            s.monto_inicial::NUMERIC(14,2) AS monto_inicial
         FROM Sesiones s
         INNER JOIN Usuarios u ON s.usuario_id = u.usuario_id
         WHERE s.usuario_id = p_usuario_id
@@ -48,10 +48,10 @@ BEGIN
     ventas_turno AS (
         SELECT
             COUNT(*)::INT                                     AS conteo,
-            COALESCE(SUM(v.cobro_efectivo), 0)::NUMERIC(12,2) AS tot_efectivo,
-            COALESCE(SUM(v.cobro_qr), 0)::NUMERIC(12,2)       AS tot_qr,
-            COALESCE(SUM(v.cobro_tarjeta), 0)::NUMERIC(12,2)  AS tot_tarjeta,
-            COALESCE(SUM(v.precio_total), 0)::NUMERIC(12,2)   AS tot_general
+            COALESCE(SUM(v.cobro_efectivo), 0)::NUMERIC(14,2) AS tot_efectivo,
+            COALESCE(SUM(v.cobro_qr), 0)::NUMERIC(14,2)       AS tot_qr,
+            COALESCE(SUM(v.cobro_tarjeta), 0)::NUMERIC(14,2)  AS tot_tarjeta,
+            COALESCE(SUM(v.precio_total), 0)::NUMERIC(14,2)   AS tot_general
         FROM Ventas v
         CROSS JOIN sesion_activa sa
         WHERE v.usuario_creacion = p_usuario_id
@@ -80,10 +80,10 @@ BEGIN
     ),
     movs_resumen AS (
         SELECT
-            COALESCE(SUM(CASE WHEN tipo_movimiento = 1 THEN monto ELSE 0 END), 0)::NUMERIC(12,2) AS tot_entradas,
-            COALESCE(SUM(CASE WHEN tipo_movimiento = 2 THEN monto ELSE 0 END), 0)::NUMERIC(12,2) AS tot_salidas,
-            COALESCE(SUM(CASE WHEN tipo_movimiento = 1 AND metodo_movimiento = 1 THEN monto ELSE 0 END), 0)::NUMERIC(12,2) AS tot_entradas_efectivo,
-            COALESCE(SUM(CASE WHEN tipo_movimiento = 2 AND metodo_movimiento = 1 THEN monto ELSE 0 END), 0)::NUMERIC(12,2) AS tot_salidas_efectivo,
+            COALESCE(SUM(CASE WHEN tipo_movimiento = 1 THEN monto ELSE 0 END), 0)::NUMERIC(14,2) AS tot_entradas,
+            COALESCE(SUM(CASE WHEN tipo_movimiento = 2 THEN monto ELSE 0 END), 0)::NUMERIC(14,2) AS tot_salidas,
+            COALESCE(SUM(CASE WHEN tipo_movimiento = 1 AND metodo_movimiento = 1 THEN monto ELSE 0 END), 0)::NUMERIC(14,2) AS tot_entradas_efectivo,
+            COALESCE(SUM(CASE WHEN tipo_movimiento = 2 AND metodo_movimiento = 1 THEN monto ELSE 0 END), 0)::NUMERIC(14,2) AS tot_salidas_efectivo,
             COUNT(*)::INT AS cant_movimientos,
             COALESCE(
                 jsonb_agg(

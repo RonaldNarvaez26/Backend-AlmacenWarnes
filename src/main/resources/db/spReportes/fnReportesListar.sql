@@ -4,13 +4,15 @@
 -- ============================================================================================
 
 DROP FUNCTION IF EXISTS fn_reportes_listar(integer, character varying, date, date, integer);
+DROP FUNCTION IF EXISTS fn_reportes_listar(integer, character varying, date, date, integer, character varying);
 
 CREATE OR REPLACE FUNCTION fn_reportes_listar(
     p_sucursal_id INT DEFAULT NULL,
     p_periodo VARCHAR DEFAULT NULL,
     p_fecha_desde DATE DEFAULT NULL,
     p_fecha_hasta DATE DEFAULT NULL,
-    p_usuario_id INT DEFAULT NULL
+    p_usuario_id INT DEFAULT NULL,
+    p_estado VARCHAR DEFAULT 'ACTIVOS'
 )
 RETURNS TABLE (
     reporte_id INT,
@@ -20,19 +22,22 @@ RETURNS TABLE (
     periodo VARCHAR,
     fecha_inicio TIMESTAMP,
     fecha_fin TIMESTAMP,
-    monto_base DECIMAL(8,2),
-    monto_final DECIMAL(10,2),
-    diferencia_arqueo DECIMAL(10,2),
-    monto_entradas DECIMAL(8,2),
-    monto_salidas DECIMAL(8,2),
-    utilidad DECIMAL(8,2),
+    monto_base NUMERIC(14,2),
+    monto_final NUMERIC(14,2),
+    diferencia_arqueo NUMERIC(14,2),
+    monto_entradas NUMERIC(14,2),
+    monto_salidas NUMERIC(14,2),
+    utilidad NUMERIC(14,2),
     datos_snapshot JSONB,
     usuario_creacion INT,
     nombre_usuario VARCHAR,
-    fecha_creacion TIMESTAMP
+    fecha_creacion TIMESTAMP,
+    marca_baja BOOLEAN
 )
 LANGUAGE plpgsql
 AS $$
+DECLARE
+    v_estado VARCHAR := UPPER(COALESCE(NULLIF(TRIM(p_estado), ''), 'ACTIVOS'));
 BEGIN
     RETURN QUERY
     SELECT
@@ -52,11 +57,16 @@ BEGIN
         r.datos_snapshot,
         r.usuario_creacion,
         (u.nombres || ' ' || u.apellidos)::VARCHAR AS nombre_usuario,
-        r.fecha_creacion
+        r.fecha_creacion,
+        r.marca_baja
     FROM Reportes r
     INNER JOIN Sucursales s ON r.sucursal_id = s.sucursal_id
     INNER JOIN Usuarios u   ON r.usuario_creacion = u.usuario_id
-    WHERE r.marca_baja = false
+    WHERE (
+          v_estado = 'TODOS'
+          OR (v_estado IN ('INACTIVOS', 'DADOS_DE_BAJA', 'BAJA') AND r.marca_baja = true)
+          OR (v_estado NOT IN ('INACTIVOS', 'DADOS_DE_BAJA', 'BAJA', 'TODOS') AND r.marca_baja = false)
+      )
       AND (p_sucursal_id IS NULL OR r.sucursal_id = p_sucursal_id)
       AND (p_periodo IS NULL OR r.periodo ILIKE p_periodo)
       AND (p_fecha_desde IS NULL OR r.fecha_inicio::DATE >= p_fecha_desde)

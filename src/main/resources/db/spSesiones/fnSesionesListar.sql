@@ -23,7 +23,7 @@ RETURNS TABLE (
     reporte_id INT,
     estado_arqueo VARCHAR,
     alerta_sin_arqueo BOOLEAN,
-    monto_inicial DECIMAL(10,2),
+    monto_inicial NUMERIC(14,2),
     caja_habilitada BOOLEAN,
     conteo_ventas INT,
     habilitado_por_nombre VARCHAR

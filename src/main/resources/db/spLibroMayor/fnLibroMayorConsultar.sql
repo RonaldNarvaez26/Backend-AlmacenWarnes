@@ -29,7 +29,7 @@ RETURNS TABLE (
     categoria_id INT,
     categoria VARCHAR,
     detalle VARCHAR,
-    monto NUMERIC(12,2),
+    monto NUMERIC(14,2),
     marca_baja BOOLEAN,
     sucursal_id INT,
     sucursal_nombre VARCHAR,
@@ -54,7 +54,7 @@ BEGIN
             1 AS categoria_id, -- 1 = Venta Comercial
             'Venta Comercial'::VARCHAR AS categoria,
             ('Venta #' || v.venta_id || ' - ' || COALESCE(cl.nombre_razon_social, 'Sin Cliente'))::VARCHAR AS detalle,
-            v.precio_total::NUMERIC(12,2) AS monto,
+            v.precio_total::NUMERIC(14,2) AS monto,
             (v.marca_baja OR v.estado = 3) AS marca_baja,
             v.sucursal_id AS sucursal_id,
             COALESCE(s.codigo_interno || ' (' || s.ciudad || ')', 'Sucursal #' || v.sucursal_id)::VARCHAR AS sucursal_nombre,
@@ -106,7 +106,7 @@ BEGIN
                 ELSE 'Gasto Operativo'
             END::VARCHAR AS categoria,
             m.detalle::VARCHAR AS detalle,
-            m.monto::NUMERIC(12,2) AS monto,
+            m.monto::NUMERIC(14,2) AS monto,
             m.marca_baja AS marca_baja,
             COALESCE(m.sucursal_id, u.sucursal_id, 1) AS sucursal_id,
             COALESCE(s.codigo_interno || ' (' || s.ciudad || ')', 'Sucursal')::VARCHAR AS sucursal_nombre,

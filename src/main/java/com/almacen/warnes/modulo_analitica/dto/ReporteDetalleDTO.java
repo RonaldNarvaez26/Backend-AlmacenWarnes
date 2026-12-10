@@ -30,6 +30,7 @@ public class ReporteDetalleDTO {
     private Integer usuarioCreacion;
     private String nombreUsuario;
     private LocalDateTime fechaCreacion;
+    private Boolean marcaBaja;
     private Object entradas;
     private Object salidas;
     private Object movimientos;

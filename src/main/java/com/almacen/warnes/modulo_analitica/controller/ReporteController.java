@@ -36,7 +36,7 @@ public class ReporteController {
     private final ReporteService reporteService;
     private final SecurityContextHelper securityContextHelper;
 
-    @Operation(summary = "Listar reportes de arqueo (Libro Mayor)", description = "Consulta fn_reportes_listar con filtros por sucursal, período, rango de fechas y cajero.")
+    @Operation(summary = "Listar reportes de arqueo (Libro Mayor)", description = "Consulta fn_reportes_listar con filtros por sucursal, período, rango de fechas, cajero y estado (ACTIVOS, INACTIVOS, TODOS).")
     @GetMapping
     public ResponseEntity<?> listarReportes(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
@@ -44,7 +44,8 @@ public class ReporteController {
             @Parameter(description = "Período (Turno, Diario, etc.)") @RequestParam(required = false) String periodo,
             @Parameter(description = "Fecha desde (YYYY-MM-DD)") @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaDesde,
             @Parameter(description = "Fecha hasta (YYYY-MM-DD)") @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaHasta,
-            @Parameter(description = "Usuario cajero") @RequestParam(required = false) Integer usuarioId
+            @Parameter(description = "Usuario cajero") @RequestParam(required = false) Integer usuarioId,
+            @Parameter(description = "Estado: ACTIVOS, INACTIVOS o TODOS") @RequestParam(required = false, defaultValue = "ACTIVOS") String estado
     ) {
         Optional<Usuario> uOpt = securityContextHelper.obtenerUsuarioSesion(null, authHeader);
         Usuario authUser = uOpt.orElse(null);
@@ -55,6 +56,7 @@ public class ReporteController {
                 fechaDesde,
                 fechaHasta,
                 usuarioId,
+                estado,
                 authUser
         );
         return ResponseEntity.ok(lista);
@@ -107,6 +109,37 @@ public class ReporteController {
                     ? e.getMessage().substring(e.getMessage().indexOf("ERROR:") + 6).split("\n")[0].trim()
                     : "Error al generar el reporte de período";
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", msg));
+        }
+    }
+
+    @Operation(summary = "Dar de baja lógica un reporte", description = "Marca el reporte y sus partidas como dados de baja (solo Propietario o Supervisor).")
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> eliminarReporte(
+            @PathVariable("id") Integer reporteId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        Optional<Usuario> uOpt = securityContextHelper.obtenerUsuarioSesion(null, authHeader);
+        if (uOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Sesión no válida o expirada"));
+        }
+
+        try {
+            reporteService.eliminarReporte(reporteId, uOpt.get());
+            return ResponseEntity.ok(Map.of(
+                    "mensaje", "Reporte #REP-" + reporteId + " dado de baja exitosamente.",
+                    "reporteId", reporteId
+            ));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            log.error("Error al dar de baja el reporte #{}: {}", reporteId, e.getMessage(), e);
+            String msg = e.getMessage() != null && e.getMessage().contains("ERROR:")
+                    ? e.getMessage().substring(e.getMessage().indexOf("ERROR:") + 6).split("\n")[0].trim()
+                    : "No se pudo dar de baja el reporte #" + reporteId;
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", msg));
         }
     }
 }

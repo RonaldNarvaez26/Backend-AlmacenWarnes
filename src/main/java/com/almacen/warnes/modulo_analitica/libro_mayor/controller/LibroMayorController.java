@@ -1,10 +1,8 @@
 package com.almacen.warnes.modulo_analitica.libro_mayor.controller;
 
-import com.almacen.warnes.modulo_analitica.libro_mayor.dto.AnularMovimientoRequestDTO;
 import com.almacen.warnes.modulo_analitica.libro_mayor.dto.FiltrosOpcionesDTO;
 import com.almacen.warnes.modulo_analitica.libro_mayor.dto.LibroMayorItemDTO;
 import com.almacen.warnes.modulo_analitica.libro_mayor.dto.LibroMayorResumenDTO;
-import com.almacen.warnes.modulo_analitica.libro_mayor.dto.MovimientoExtraVentaRequestDTO;
 import com.almacen.warnes.modulo_analitica.libro_mayor.service.LibroMayorService;
 import com.almacen.warnes.modulo_seguridad.model.Usuario;
 import com.almacen.warnes.modulo_seguridad.util.SecurityContextHelper;
@@ -190,62 +188,6 @@ public class LibroMayorController {
             log.error("Error al obtener opciones de filtros: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", "Error interno al cargar opciones de filtros."));
-        }
-    }
-
-    @Operation(summary = "Registrar un movimiento extra-venta", description = "Registra un préstamo, deuda, adelanto a empleado, gasto o ingreso extraordinario.")
-    @PostMapping("/movimientos-extra")
-    public ResponseEntity<?> registrarMovimientoExtra(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @Valid @RequestBody MovimientoExtraVentaRequestDTO dto
-    ) {
-        Optional<Usuario> uOpt = securityContextHelper.obtenerUsuarioSesion(null, authHeader);
-        if (uOpt.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("error", "Sesión no válida o expirada"));
-        }
-
-        try {
-            Map<String, Object> resultado = libroMayorService.registrarMovimientoExtra(dto, uOpt.get());
-            return ResponseEntity.status(HttpStatus.CREATED).body(resultado);
-        } catch (IllegalArgumentException e) {
-            log.warn("Validación fallida en registro extra-venta: {}", e.getMessage());
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        } catch (Exception e) {
-            log.error("Error al registrar movimiento extra-venta: {}", e.getMessage(), e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Error interno al registrar el movimiento extra-venta."));
-        }
-    }
-
-    @Operation(summary = "Anular o dar de baja un movimiento/venta en el Libro Mayor")
-    @PutMapping("/movimientos/{id}/anular")
-    public ResponseEntity<?> anularMovimiento(
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @PathVariable Integer id,
-            @RequestBody(required = false) AnularMovimientoRequestDTO dto
-    ) {
-        Optional<Usuario> uOpt = securityContextHelper.obtenerUsuarioSesion(null, authHeader);
-        if (uOpt.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("error", "Sesión no válida o expirada"));
-        }
-
-        String origen = dto != null && dto.getOrigen() != null ? dto.getOrigen() : "EXTRA_VENTA";
-        String motivo = dto != null ? dto.getMotivo() : null;
-
-        try {
-            Map<String, Object> resultado = libroMayorService.anularMovimiento(origen, id, motivo, uOpt.get());
-            boolean exito = Boolean.TRUE.equals(resultado.get("exito"));
-            if (exito) {
-                return ResponseEntity.ok(resultado);
-            } else {
-                return ResponseEntity.badRequest().body(resultado);
-            }
-        } catch (Exception e) {
-            log.error("Error al anular movimiento en Libro Mayor: {}", e.getMessage(), e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Error interno al anular el registro."));
         }
     }
 }

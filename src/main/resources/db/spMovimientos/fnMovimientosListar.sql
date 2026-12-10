@@ -18,7 +18,7 @@ CREATE OR REPLACE FUNCTION fn_movimientos_listar(
 RETURNS TABLE (
     movimiento_id INT,
     reporte_id INT,
-    monto DECIMAL(8,2),
+    monto NUMERIC(14,2),
     tipo_movimiento INT,
     descripcion_tipo VARCHAR,
     metodo_movimiento INT,

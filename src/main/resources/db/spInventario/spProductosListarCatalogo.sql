@@ -13,8 +13,8 @@ RETURNS TABLE (
     nombre_producto VARCHAR,
     categoria_id INT,
     categoria_nombre VARCHAR,
-    precio_compra DECIMAL(8,2),
-    precio_venta DECIMAL(8,2),
+    precio_compra NUMERIC(14,2),
+    precio_venta NUMERIC(14,2),
     estado INT,
     stock_total_acumulado BIGINT,
     marca_baja BOOLEAN

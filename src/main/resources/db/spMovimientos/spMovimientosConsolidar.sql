@@ -14,8 +14,8 @@ AS $$
 DECLARE
     v_fecha_inicio    TIMESTAMP;
     v_fecha_fin       TIMESTAMP := CURRENT_TIMESTAMP;
-    v_total_entradas  NUMERIC(12,2) := 0;
-    v_total_salidas   NUMERIC(12,2) := 0;
+    v_total_entradas  NUMERIC(14,2) := 0;
+    v_total_salidas   NUMERIC(14,2) := 0;
     v_cantidad        INT := 0;
     v_mov             RECORD;
 BEGIN
@@ -81,11 +81,11 @@ BEGIN
     LOOP
         IF v_mov.tipo_movimiento = 1 THEN
             INSERT INTO Entradas (reporte_id, tipo_entrada, monto, descripcion, marca_baja)
-            VALUES (p_nuevo_reporte_id, v_mov.metodo_movimiento, v_mov.monto, LEFT(v_mov.detalle, 40), false);
+            VALUES (p_nuevo_reporte_id, v_mov.metodo_movimiento, v_mov.monto, LEFT(v_mov.detalle, 100), false);
             v_total_entradas := v_total_entradas + v_mov.monto;
         ELSIF v_mov.tipo_movimiento = 2 THEN
             INSERT INTO Salidas (reporte_id, tipo_salida, monto, descripcion, marca_baja)
-            VALUES (p_nuevo_reporte_id, v_mov.metodo_movimiento, v_mov.monto, LEFT(v_mov.detalle, 40), false);
+            VALUES (p_nuevo_reporte_id, v_mov.metodo_movimiento, v_mov.monto, LEFT(v_mov.detalle, 100), false);
             v_total_salidas := v_total_salidas + v_mov.monto;
         END IF;
 
@@ -100,9 +100,9 @@ BEGIN
     -- Actualizar totales finales en Reportes
     UPDATE Reportes
     SET
-        monto_entradas = v_total_entradas::DECIMAL(8,2),
-        monto_salidas  = v_total_salidas::DECIMAL(8,2),
-        utilidad       = (v_total_entradas - v_total_salidas)::DECIMAL(8,2)
+        monto_entradas = v_total_entradas::NUMERIC(14,2),
+        monto_salidas  = v_total_salidas::NUMERIC(14,2),
+        utilidad       = (v_total_entradas - v_total_salidas)::NUMERIC(14,2)
     WHERE reporte_id = p_nuevo_reporte_id;
 END;
 $$;

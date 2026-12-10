@@ -2,9 +2,13 @@
 -- AUTOR:           Ronald Narvaez Estevez
 -- DESCRIPCION:     ANULA UNA VENTA Y REVIERTE EL STOCK A LOS LOTES CORRESPONDIENTES
 -- ============================================================================================
+DROP PROCEDURE IF EXISTS sp_ventas_anular(INT, INT);
+DROP PROCEDURE IF EXISTS sp_ventas_anular(INT, INT, VARCHAR);
+
 CREATE OR REPLACE PROCEDURE sp_ventas_anular(
     p_venta_id INT,
-    p_usuario_anulacion INT -- ID del Supervisor/Propietario
+    p_usuario_anulacion INT, -- ID del Supervisor/Propietario
+    p_motivo_anulacion VARCHAR(255)
 )
 LANGUAGE plpgsql
 AS $$
@@ -13,7 +17,13 @@ DECLARE
     v_sucursal_id INT;
     v_stock_anterior INT := 0;
     v_stock_resultante INT := 0;
+    v_motivo_limpio VARCHAR(255);
 BEGIN
+    v_motivo_limpio := NULLIF(TRIM(COALESCE(p_motivo_anulacion, '')), '');
+    IF v_motivo_limpio IS NULL THEN
+        RAISE EXCEPTION 'Debe ingresar un motivo obligatorio para anular la venta.';
+    END IF;
+
     -- 1. Validar que la venta exista y no esté ya anulada
     SELECT sucursal_id INTO v_sucursal_id
     FROM Ventas
@@ -27,11 +37,12 @@ BEGIN
         RAISE EXCEPTION 'La venta % ya se encuentra anulada.', p_venta_id;
     END IF;
 
-    -- 2. Cambiar el estado de la venta a 3 (Anulada)
+    -- 2. Cambiar el estado de la venta a 3 (Anulada) registrando motivo y responsable
     UPDATE Ventas
     SET 
         estado = 3,
         anulado_por = p_usuario_anulacion,
+        motivo_anulacion = v_motivo_limpio,
         fecha_modificacion = CURRENT_TIMESTAMP,
         usuario_modificacion = p_usuario_anulacion
     WHERE venta_id = p_venta_id;
@@ -51,7 +62,7 @@ BEGIN
 
         UPDATE Inventario
         SET 
-            stock = stock + r_detalle.cantidad,
+            stock = stock + r_detalle.cantidad::INT,
             fecha_modificacion = CURRENT_TIMESTAMP,
             usuario_modificacion = p_usuario_anulacion
         WHERE inventario_id = r_detalle.inventario_id;
@@ -67,7 +78,7 @@ BEGIN
         ) VALUES (
             r_detalle.sucursal_item, r_detalle.producto_id, 1,
             v_stock_anterior, v_stock_resultante,
-            'Anulación de Venta #' || p_venta_id,
+            LEFT('Anulación de Venta #' || p_venta_id || ' - ' || v_motivo_limpio, 250),
             false, CURRENT_TIMESTAMP,
             p_usuario_anulacion, p_usuario_anulacion
         );

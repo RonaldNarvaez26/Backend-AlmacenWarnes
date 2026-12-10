@@ -32,10 +32,10 @@ public class Producto {
     @Column(name = "codigo_interno", nullable = false, length = 10)
     private String codigoInterno;
 
-    @Column(name = "precio_compra", precision = 8, scale = 2, nullable = false)
+    @Column(name = "precio_compra", precision = 14, scale = 2, nullable = false)
     private BigDecimal precioCompra;
 
-    @Column(name = "precio_venta", precision = 8, scale = 2, nullable = false)
+    @Column(name = "precio_venta", precision = 14, scale = 2, nullable = false)
     private BigDecimal precioVenta;
 
     @Column(name = "estado", nullable = false)

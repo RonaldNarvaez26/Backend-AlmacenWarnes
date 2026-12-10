@@ -138,11 +138,11 @@ public class VentaRepository {
     // =========================================================================
 
     /**
-     * Invoca sp_ventas_anular(p_venta_id, p_usuario_anulacion).
-     * El SP valida que la venta no esté ya anulada, cambia estado a 3 y revierte el stock.
+     * Invoca sp_ventas_anular(p_venta_id, p_usuario_anulacion, p_motivo_anulacion).
+     * El SP valida que la venta no esté ya anulada, guarda el motivo, cambia estado a 3 y revierte el stock.
      */
-    public void anularVenta(Integer ventaId, Integer usuarioAnulacion) {
-        jdbcTemplate.update("CALL sp_ventas_anular(?, ?)", ventaId, usuarioAnulacion);
+    public void anularVenta(Integer ventaId, Integer usuarioAnulacion, String motivoAnulacion) {
+        jdbcTemplate.update("CALL sp_ventas_anular(?, ?, ?)", ventaId, usuarioAnulacion, motivoAnulacion);
     }
 
     // =========================================================================
@@ -155,7 +155,7 @@ public class VentaRepository {
     public Optional<Venta> obtenerVentaPorId(Integer ventaId) {
         String sql = "SELECT venta_id, sucursal_id, estado, precio_total, metodo_venta, " +
                      "cobro_qr, cobro_efectivo, cobro_tarjeta, monto_recibido, cambio, " +
-                     "cliente_id, anulado_por, marca_baja, fecha_creacion, usuario_creacion, " +
+                     "cliente_id, anulado_por, motivo_anulacion, marca_baja, fecha_creacion, usuario_creacion, " +
                      "fecha_modificacion, usuario_modificacion " +
                      "FROM Ventas WHERE venta_id = ? AND marca_baja = false";
         List<Venta> result = jdbcTemplate.query(sql, (rs, rowNum) -> mapVenta(rs), ventaId);
@@ -181,7 +181,7 @@ public class VentaRepository {
         String sql = "SELECT venta_id, sucursal_id, sucursal_nombre, estado, estado_nombre, precio_total, " +
                      "metodo_venta, metodo_venta_nombre, cobro_efectivo, cobro_qr, cobro_tarjeta, " +
                      "monto_recibido, cambio, cliente_id, cliente_nombre, cliente_nit, " +
-                     "anulado_por, anulado_por_nombre, fecha_creacion, usuario_creacion, cajero_nombre, detalles_json " +
+                     "anulado_por, anulado_por_nombre, motivo_anulacion, fecha_creacion, usuario_creacion, cajero_nombre, detalles_json " +
                      "FROM sp_ventas_listar(?, ?, ?, ?, ?)";
 
         Date sqlDate = fecha != null ? Date.valueOf(fecha) : null;
@@ -202,6 +202,8 @@ public class VentaRepository {
             String clienteNombre = rs.getString("cliente_nombre");
             String clienteNit = rs.getString("cliente_nit");
             Integer anuladoPor = rs.getObject("anulado_por", Integer.class);
+            String anuladoPorNombre = rs.getString("anulado_por_nombre");
+            String motivoAnulacion = rs.getString("motivo_anulacion");
             Timestamp fechaCreacionTs = rs.getTimestamp("fecha_creacion");
             LocalDateTime fechaCreacion = fechaCreacionTs != null ? fechaCreacionTs.toLocalDateTime() : null;
             String cajeroNombre = rs.getString("cajero_nombre");
@@ -231,6 +233,7 @@ public class VentaRepository {
                     .cambio(cambio)
                     .clienteId(clienteId)
                     .anuladoPor(anuladoPor)
+                    .motivoAnulacion(motivoAnulacion != null && !motivoAnulacion.isBlank() ? motivoAnulacion : null)
                     .fechaCreacion(fechaCreacion)
                     .usuarioCreacion(rs.getInt("usuario_creacion"))
                     .build();
@@ -262,7 +265,11 @@ public class VentaRepository {
                     .montoRecibido(montoRecibido)
                     .cambio(cambio)
                     .clienteId(clienteId)
+                    .clienteNombre(clienteNombre)
+                    .clienteNit(clienteNit)
                     .anuladoPor(anuladoPor)
+                    .anuladoPorNombre(anuladoPorNombre != null && !anuladoPorNombre.isBlank() ? anuladoPorNombre : null)
+                    .motivoAnulacion(motivoAnulacion != null && !motivoAnulacion.isBlank() ? motivoAnulacion : null)
                     .fechaCreacion(fechaCreacion)
                     .cajeroNombre(cajeroNombre)
                     .detalles(detalles)
@@ -279,7 +286,7 @@ public class VentaRepository {
         StringBuilder sql = new StringBuilder(
                 "SELECT venta_id, sucursal_id, estado, precio_total, metodo_venta, " +
                 "cobro_qr, cobro_efectivo, cobro_tarjeta, monto_recibido, cambio, " +
-                "cliente_id, anulado_por, marca_baja, fecha_creacion, usuario_creacion, " +
+                "cliente_id, anulado_por, motivo_anulacion, marca_baja, fecha_creacion, usuario_creacion, " +
                 "fecha_modificacion, usuario_modificacion " +
                 "FROM Ventas WHERE sucursal_id = ? AND marca_baja = false");
 
@@ -374,6 +381,7 @@ public class VentaRepository {
                 .cambio(rs.getBigDecimal("cambio"))
                 .clienteId(rs.getObject("cliente_id", Integer.class))
                 .anuladoPor(rs.getObject("anulado_por", Integer.class))
+                .motivoAnulacion(rs.getString("motivo_anulacion"))
                 .marcaBaja(rs.getBoolean("marca_baja"))
                 .fechaCreacion(rs.getTimestamp("fecha_creacion") != null
                         ? rs.getTimestamp("fecha_creacion").toLocalDateTime() : null)

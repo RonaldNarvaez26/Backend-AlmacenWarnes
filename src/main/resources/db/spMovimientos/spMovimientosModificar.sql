@@ -4,7 +4,7 @@
 -- ============================================================================================
 CREATE OR REPLACE PROCEDURE sp_movimientos_modificar(
     p_movimiento_id INT,
-    p_monto DECIMAL(8,2),
+    p_monto NUMERIC(14,2),
     p_tipo_movimiento INT,
     p_metodo_movimiento INT,
     p_detalle VARCHAR(40),
